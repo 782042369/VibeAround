@@ -113,7 +113,7 @@ export function QuickLaunchDialog({
         <div className="min-w-0 space-y-4 overflow-y-auto px-6 py-5">
           <div className="divide-y divide-[#f1f5f9] overflow-hidden rounded-xl border border-[#e5eaf2] bg-white">
             <ToggleRow
-              title="打开 VibeWbz 时自动启动 Codex"
+              title="打开 知行AI 时自动启动 Codex"
               description="开启后，打开本启动器将自动执行优化并直接拉起 Codex Desktop"
               checked={form.autoLaunchOnOpen}
               onChange={(v) => updateField("autoLaunchOnOpen", v)}

@@ -19,11 +19,11 @@ export interface DetectedPlatform {
 }
 
 export const RELEASE_INFO = {
-  version: "0.7.13",
+  version: "0.7.14",
   releasedAt: "2026-12-08",
-  macDmgUrl: "/downloads/VibeWbz_0.7.12_x64.dmg",
-  macDmgFileName: "VibeWbz_0.7.12_x64.dmg",
-  macDmgSizeLabel: "10.8 MB",
+  macDmgUrl: "/downloads/VibeWbz_0.7.14_x64.dmg",
+  macDmgFileName: "VibeWbz_0.7.14_x64.dmg",
+  macDmgSizeLabel: "10.9 MB",
   winExeUrl: "/downloads/VibeWbz_windows-x64-installer-nsis.exe",
   winExeFileName: "VibeWbz_windows-x64-installer-nsis.exe",
   winExeSizeLabel: "5.9 MB",

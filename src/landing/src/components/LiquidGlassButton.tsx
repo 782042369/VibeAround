@@ -111,20 +111,8 @@ export function LiquidGlassButton({
         glow.addColorStop(1, "rgba(21, 70, 184, 0)");
         srcCtx.fillStyle = glow;
         srcCtx.fillRect(0, 0, w, h);
-
-        // Subtle optical light ribs for the convex lens rim to refract with chromatic dispersion!
-        const ribCount = 9;
-        srcCtx.strokeStyle = `rgba(255, 255, 255, ${(0.11 + st.hover * 0.07).toFixed(3)})`;
-        srcCtx.lineWidth = Math.max(1, dpr * 1.1);
-        for (let i = 0; i < ribCount; i++) {
-          const rx = ((i + 0.5) / ribCount) * w;
-          srcCtx.beginPath();
-          srcCtx.moveTo(rx, h * 0.14);
-          srcCtx.lineTo(rx, h * 0.86);
-          srcCtx.stroke();
-        }
       } else {
-        // Frosted liquid crystal button (deeper obsidian-indigo core + luminous cyan-prism bezel)
+        // Frosted liquid crystal button (obsidian-indigo core + luminous cyan-prism bezel)
         const base = srcCtx.createLinearGradient(0, 0, w, h);
         if (isSubtle) {
           base.addColorStop(0, "#0b101c");
@@ -152,21 +140,6 @@ export function LiquidGlassButton({
         glow.addColorStop(1, "rgba(11, 16, 28, 0)");
         srcCtx.fillStyle = glow;
         srcCtx.fillRect(0, 0, w, h);
-
-        // Subtle warm-gold & cool-cyan edge ticks so the lens rim shows authentic RGB dispersion
-        const ribCount = 7;
-        for (let i = 0; i < ribCount; i++) {
-          const rx = ((i + 0.5) / ribCount) * w;
-          srcCtx.strokeStyle =
-            i % 2 === 0
-              ? `rgba(186, 230, 253, ${(0.14 + st.hover * 0.09).toFixed(3)})`
-              : `rgba(255, 255, 255, ${(0.09 + st.hover * 0.06).toFixed(3)})`;
-          srcCtx.lineWidth = Math.max(1, dpr);
-          srcCtx.beginPath();
-          srcCtx.moveTo(rx, h * 0.18);
-          srcCtx.lineTo(rx, h * 0.82);
-          srcCtx.stroke();
-        }
       }
     };
 

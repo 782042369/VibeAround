@@ -29,6 +29,7 @@ import {
   useTransform,
 } from "motion/react";
 
+import zhixingLogoUrl from "./assets/zhixing-logo.png";
 import { HeroWebGLCanvas } from "./components/HeroWebGLCanvas";
 import { LiquidGlassButton } from "./components/LiquidGlassButton";
 import { LiquidGlassToggle } from "./components/LiquidGlassToggle";
@@ -279,12 +280,12 @@ export function App() {
         <div className="mx-auto flex h-full max-w-[1280px] items-center justify-between px-6">
           <a href="#" className="flex items-center gap-2.5">
             <img
-              src="/logo.png"
-              alt="VibeWbz"
+              src={zhixingLogoUrl}
+              alt="知行AI"
               className="h-7 w-7 rounded-lg ring-1 ring-white/15"
             />
             <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#f5f6f8]">
-              VibeWbz
+              知行AI
             </span>
           </a>
 
@@ -314,21 +315,11 @@ export function App() {
               href={RELEASE_INFO.relayPortalUrl}
               target="_blank"
               rel="noreferrer"
-              className="hidden items-center gap-1 text-[13px] font-medium text-[#98a3b8] transition-colors hover:text-[#f5f6f8] sm:inline-flex"
+              className="inline-flex items-center gap-1 text-[13px] font-medium text-[#98a3b8] transition-colors hover:text-[#f5f6f8]"
             >
               中转站
               <ArrowUpRight className="h-3.5 w-3.5" weight="bold" />
             </a>
-            <LiquidGlassButton
-              variant="primary"
-              magnetic={false}
-              href={platform.canDirectDownload ? platform.downloadUrl : "#download"}
-              download={platform.canDirectDownload ? platform.fileName : undefined}
-              className="h-9 px-4 text-[13px]"
-            >
-              <DownloadSimple className="h-4 w-4" weight="bold" />
-              {isMac ? "下载 macOS 版" : isWin ? "下载 Windows 版" : "获取客户端"}
-            </LiquidGlassButton>
           </div>
         </div>
       </header>
@@ -484,7 +475,7 @@ export function App() {
                 现在点一下就好。
               </h2>
               <p className="mt-4 text-[16px] leading-relaxed text-[#98a3b8]">
-                不用背命令，也不用翻配置文件。装上 VibeWbz，每天打开直接写代码、处理文档。
+                不用背命令，也不用翻配置文件。装上知行AI，每天打开直接写代码、处理文档。
               </p>
             </motion.div>
 
@@ -545,7 +536,7 @@ export function App() {
               >
                 <motion.img
                   src="/studio-chip.jpg"
-                  alt="VibeWbz 精密桌面引擎硬件渲染图"
+                  alt="知行AI 暗钛金处理器渲染图"
                   style={
                     reduce
                       ? undefined
@@ -961,7 +952,7 @@ export function App() {
               </div>
 
               <h2 className="mt-5 text-[34px] font-semibold leading-[1.1] tracking-[-0.035em] text-[#f5f6f8] sm:text-[50px]">
-                下载 VibeWbz
+                下载 知行AI
               </h2>
               <p className="mx-auto mt-3.5 max-w-[48ch] text-[15.5px] leading-relaxed text-[#98a3b8]">
                 {platform.subNote}
@@ -1136,11 +1127,11 @@ export function App() {
         <div className="mx-auto flex max-w-[1280px] flex-col items-center justify-between gap-4 px-6 text-[12.5px] text-[#7c889e] sm:flex-row">
           <div className="flex items-center gap-2.5">
             <img
-              src="/logo.png"
-              alt="VibeWbz"
+              src={zhixingLogoUrl}
+              alt="知行AI"
               className="h-5 w-5 rounded-md opacity-90"
             />
-            <span>VibeWbz v{RELEASE_INFO.version}</span>
+            <span>知行AI v{RELEASE_INFO.version}</span>
             <span className="text-white/15">·</span>
             <span>Codex 桌面助手</span>
           </div>

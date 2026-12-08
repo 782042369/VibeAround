@@ -354,12 +354,12 @@ export function Launcher({
         <div className="relative z-10 flex items-center gap-2">
           <img
             src={relayLogoUrl}
-            alt="VibeWbz"
+            alt="知行AI"
             className="h-5 w-5 rounded-md ring-1 ring-black/8 object-cover"
             draggable={false}
           />
           <span className="text-[13px] font-semibold tracking-tight text-[#0f172a]">
-            VibeWbz
+            知行AI
           </span>
           <span className="font-mono text-[10.5px] text-[#94a3b8]">
             v{__APP_VERSION_LABEL__}
