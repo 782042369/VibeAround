@@ -10,8 +10,6 @@ import {
 import { useI18n } from "@va/i18n";
 
 import { LanguageMenu } from "@/components/LanguageMenu";
-import { openExternalUrl } from "@/lib/api";
-import { AI_MODEL_GUIDE_URL } from "@/lib/guides";
 import { cn } from "@/lib/utils";
 
 import {
@@ -86,7 +84,7 @@ function desktopAgentCheckingReports(
     group: "agents",
     category: "agents",
     status: "running",
-    message: "Checking desktop app",
+    message: "检测桌面应用中...",
     actions: [],
     secret: false,
   }));
@@ -335,7 +333,7 @@ export default function Onboarding({
       mergeReportsById(
         previous,
         pendingAgentIds.map((agentId) =>
-          agentCheckingReport(agentId, agents, "Checking local version"),
+          agentCheckingReport(agentId, agents, "检测本地版本中..."),
         ),
       ),
     );
@@ -391,13 +389,12 @@ export default function Onboarding({
     });
   }, []);
 
-  const finishOnboarding = useCallback(async () => {
+    const finishOnboarding = useCallback(async () => {
     setFinishing(true);
     setFinishError(null);
     try {
       await startkit.finish();
       onComplete();
-      await openExternalUrl(AI_MODEL_GUIDE_URL);
       setFinishing(false);
     } catch (error) {
       setFinishError(String(error));
@@ -535,7 +532,7 @@ export default function Onboarding({
       }
       if (canContinueFromInstall) {
         return {
-          label: finishing ? t("Opening...") : t("Open AI model setup"),
+          label: finishing ? "正在返回..." : "完成并返回工作台",
           icon: finishing ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
@@ -679,7 +676,7 @@ export default function Onboarding({
         </div>
       </header>
 
-      <main className="grid min-h-0 flex-1 grid-cols-[minmax(320px,430px)_1fr] overflow-hidden">
+      <main className="grid min-h-0 flex-1 grid-cols-[276px_1fr] overflow-hidden bg-[#f5f7fa]">
         <QuestionPane
           step={activeStep}
         />

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Splash } from "./Splash";
 import Onboarding from "./Onboarding";
-import { SetupGuide } from "./SetupGuide";
+import { Launcher } from "./Launcher";
 
 // ---------------------------------------------------------------------------
 // Routing + desktop app shell
@@ -24,6 +24,11 @@ function App() {
     setRoute("/");
   }, []);
 
+  const openCliOnboarding = useCallback(() => {
+    window.history.pushState(null, "", "/onboarding");
+    setRoute("/onboarding");
+  }, []);
+
   if (!ready) {
     return <Splash visible />;
   }
@@ -32,7 +37,7 @@ function App() {
     return <Onboarding onComplete={returnHome} onExit={returnHome} />;
   }
 
-  return <SetupGuide />;
+  return <Launcher onOpenCliOnboarding={openCliOnboarding} />;
 }
 
 export default App;

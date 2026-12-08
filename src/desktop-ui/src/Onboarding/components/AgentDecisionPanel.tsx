@@ -106,10 +106,10 @@ function AgentGrid({
             key={agent.id}
             type="button"
             className={cn(
-              "relative flex min-h-[72px] items-center gap-3 rounded-md border p-2.5 pr-9 text-left transition-colors",
+              "relative flex min-h-[72px] items-center gap-3 rounded-xl border p-3.5 pr-10 text-left transition-all duration-150 active:scale-[0.99]",
               selected
-                ? "border-primary/50 bg-primary/10"
-                : "border-border bg-background hover:border-primary/30",
+                ? "border-[#2563eb]/45 bg-white shadow-[0_2px_10px_rgba(37,99,235,0.08)] ring-1 ring-[#2563eb]/15"
+                : "border-[#e5eaf2] bg-white/80 hover:border-[#cbd5e1] hover:bg-white",
             )}
             onClick={() => onToggle(agent.id)}
           >

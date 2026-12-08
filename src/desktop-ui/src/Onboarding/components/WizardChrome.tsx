@@ -69,25 +69,25 @@ export function QuestionPane({
   const meta = questionCopy(step);
 
   return (
-    <aside className="min-h-0 border-r border-border bg-muted/20 p-7">
+    <aside className="min-h-0 border-r border-[#e8ecf2] bg-[#fbfcfe] px-6 py-8">
       <div
         key={step}
         className="flex min-h-full flex-col justify-center animate-in fade-in slide-in-from-left-1 duration-300"
       >
-        <div className="max-w-md space-y-5">
-          <div className="flex h-12 w-12 items-center justify-center rounded-md border border-primary/25 bg-primary/10 text-primary">
+        <div className="space-y-4">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[#2563eb] shadow-2xs ring-1 ring-[#e2e8f0]">
             {meta.icon}
           </div>
-          <h1 className="text-3xl font-semibold leading-tight">
+          <h1 className="text-[22px] font-bold leading-snug tracking-tight text-[#0f172a]">
             {t(meta.title)}
           </h1>
           {meta.body && (
-            <p className="text-sm leading-6 text-muted-foreground">
+            <p className="text-[12.5px] leading-6 text-[#64748b]">
               {t(meta.body)}
             </p>
           )}
           {meta.hint && (
-            <p className="text-xs leading-5 text-muted-foreground">
+            <p className="text-xs leading-5 text-[#94a3b8]">
               {t(meta.hint)}
             </p>
           )}

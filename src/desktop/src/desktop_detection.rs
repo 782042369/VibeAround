@@ -42,7 +42,7 @@ pub async fn scan_desktop_apps() -> DesktopAppDetectionFile {
         }
         let launch_command = agent.pty_command_for_current_platform().to_string();
         let entry = match desktop_app_name(&launch_command) {
-            Some(app_name) => desktop_app_entry(&app_name).await,
+            Some(app_name) => desktop_app_entry(&agent.id, &app_name).await,
             None => None,
         };
         apps.insert(
@@ -62,9 +62,9 @@ pub async fn scan_desktop_apps() -> DesktopAppDetectionFile {
     }
 }
 
-async fn desktop_app_entry(app_name: &str) -> Option<DesktopAppEntry> {
+async fn desktop_app_entry(agent_id: &str, app_name: &str) -> Option<DesktopAppEntry> {
     let (path, source, source_label) = if cfg!(target_os = "macos") {
-        macos_application_entry(app_name).await?
+        macos_application_entry(agent_id, app_name).await?
     } else if cfg!(windows) {
         windows_application_entry(app_name).await?
     } else {
@@ -97,13 +97,41 @@ fn desktop_app_name(command: &str) -> Option<String> {
     None
 }
 
-async fn macos_application_entry(app_name: &str) -> Option<(String, String, String)> {
+async fn macos_application_entry(
+    agent_id: &str,
+    app_name: &str,
+) -> Option<(String, String, String)> {
     for path in macos_application_candidate_paths(app_name) {
         if path.is_dir() {
             return Some((
                 normalize_app_path(&path),
                 "macos_applications_dir".to_string(),
                 "macOS Applications directory".to_string(),
+            ));
+        }
+    }
+
+    // Newer OpenAI Codex Desktop builds ship as ChatGPT.app with CFBundleIdentifier = com.openai.codex.
+    if agent_id == "codex-desktop" {
+        for path in macos_application_candidate_paths("ChatGPT") {
+            if is_macos_codex_desktop_bundle(&path) {
+                return Some((
+                    normalize_app_path(&path),
+                    "macos_bundle_id".to_string(),
+                    "macOS Applications (com.openai.codex)".to_string(),
+                ));
+            }
+        }
+        let bundle_query =
+            "kMDItemContentTypeTree == 'com.apple.application-bundle' && kMDItemCFBundleIdentifier == 'com.openai.codex'";
+        if let Some(path) = command_stdout_line("mdfind", &[bundle_query])
+            .await
+            .filter(|path| path.ends_with(".app"))
+        {
+            return Some((
+                path.trim_end_matches('/').to_string(),
+                "macos_spotlight_bundle_id".to_string(),
+                "macOS Spotlight (com.openai.codex)".to_string(),
             ));
         }
     }
@@ -121,6 +149,26 @@ async fn macos_application_entry(app_name: &str) -> Option<(String, String, Stri
         "macos_spotlight".to_string(),
         "macOS Spotlight".to_string(),
     ))
+}
+
+fn is_macos_codex_desktop_bundle(app_path: &Path) -> bool {
+    if !app_path.is_dir() {
+        return false;
+    }
+    let resources = app_path.join("Contents").join("Resources");
+    if resources.join("com.openai.codex.manifest").exists()
+        || resources.join("codex-cli").is_dir()
+    {
+        return true;
+    }
+    let info_plist = app_path.join("Contents").join("Info.plist");
+    if let Ok(raw) = std::fs::read(&info_plist) {
+        let needle = b"com.openai.codex";
+        if raw.windows(needle.len()).any(|w| w == needle) {
+            return true;
+        }
+    }
+    false
 }
 
 async fn windows_application_entry(app_name: &str) -> Option<(String, String, String)> {

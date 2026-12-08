@@ -2,8 +2,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent_detection;
+mod codex_extras;
+mod codex_tools;
 mod desktop_detection;
 mod onboarding;
+mod relay;
 mod startkit;
 mod tray;
 
@@ -90,6 +93,8 @@ fn main() {
             onboarding_needed,
         )))
         .manage(StartkitRunState::default())
+        .manage(relay::Pending2faState::default())
+        .manage(codex_tools::CodexInstallState::default())
         .invoke_handler(tauri::generate_handler![
             get_app_info,
             rescan_agent_entries,
@@ -107,6 +112,51 @@ fn main() {
             startkit::startkit_scan,
             startkit::start_startkit_install,
             startkit::cancel_startkit_install,
+            relay::relay_get_status,
+            relay::relay_send_verification_code,
+            relay::relay_login,
+            relay::relay_verify_2fa,
+            relay::relay_login_with_token,
+            relay::relay_register,
+            relay::relay_get_session,
+            relay::relay_logout,
+            relay::relay_list_tokens,
+            relay::relay_create_token,
+            relay::relay_reveal_token_key,
+            relay::relay_get_topup_info,
+            relay::relay_calc_topup_amount,
+            relay::relay_start_online_pay,
+            relay::relay_redeem_code,
+            relay::relay_check_routes,
+            codex_tools::codex_get_overview,
+            codex_tools::codex_get_install_status,
+            codex_tools::codex_check_desktop_update,
+            codex_tools::codex_download_and_install_desktop,
+            codex_tools::codex_uninstall_desktop,
+            codex_tools::codex_launch_desktop,
+            codex_tools::codex_stop_desktop,
+            codex_tools::codex_get_quick_launch_settings,
+            codex_tools::codex_save_quick_launch_settings,
+            codex_tools::codex_quick_launch_desktop,
+            codex_tools::codex_apply_relay_config,
+            codex_tools::codex_set_localization,
+            codex_tools::codex_scan_sessions,
+            codex_tools::codex_recover_sessions,
+            codex_tools::codex_open_config_dir,
+            codex_tools::codex_export_diagnostics,
+            codex_extras::codex_scan_storage,
+            codex_extras::codex_clean_storage,
+            codex_extras::codex_fetch_relay_models,
+            codex_extras::codex_save_model_preferences,
+            codex_extras::codex_run_config_doctor,
+            codex_extras::codex_fix_config_issues,
+            codex_extras::codex_list_mcp_and_skills,
+            codex_extras::codex_toggle_mcp_server,
+            codex_extras::codex_upsert_mcp_server,
+            codex_extras::codex_delete_mcp_server,
+            codex_extras::codex_toggle_skill,
+            codex_extras::codex_open_skill_dir,
+            codex_extras::codex_delete_skill,
         ])
         .setup(move |app| {
                 tray::setup(app)?;
