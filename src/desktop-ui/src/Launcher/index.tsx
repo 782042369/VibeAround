@@ -47,7 +47,6 @@ import { ConfigDoctorDialog } from "./ConfigDoctorDialog";
 import { HomeView } from "./HomeView";
 import { LocalizationDialog } from "./LocalizationDialog";
 import { McpSkillsDialog } from "./McpSkillsDialog";
-import { ModelSyncDialog } from "./ModelSyncDialog";
 import { QuickLaunchDialog } from "./QuickLaunchDialog";
 import { RouteSpeedDialog } from "./RouteSpeedDialog";
 import { SessionRecoveryDialog } from "./SessionRecoveryDialog";
@@ -99,7 +98,6 @@ export function Launcher({
   const [topupInitialTab, setTopupInitialTab] = useState<"pay" | "redeem">("pay");
   const [codexManagerOpen, setCodexManagerOpen] = useState(false);
   const [quickLaunchOpen, setQuickLaunchOpen] = useState(false);
-  const [modelSyncOpen, setModelSyncOpen] = useState(false);
   const [storageCleanupOpen, setStorageCleanupOpen] = useState(false);
   const [configDoctorOpen, setConfigDoctorOpen] = useState(false);
   const [mcpSkillsOpen, setMcpSkillsOpen] = useState(false);
@@ -354,12 +352,12 @@ export function Launcher({
         <div className="relative z-10 flex items-center gap-2">
           <img
             src={relayLogoUrl}
-            alt="知行AI"
+            alt="知行Ai"
             className="h-5 w-5 rounded-md ring-1 ring-black/8 object-cover"
             draggable={false}
           />
           <span className="text-[13px] font-semibold tracking-tight text-[#0f172a]">
-            知行AI
+            知行Ai
           </span>
           <span className="font-mono text-[10.5px] text-[#94a3b8]">
             v{__APP_VERSION_LABEL__}
@@ -590,7 +588,6 @@ export function Launcher({
               onRestartCodex={() => void handleRestartCodex()}
               onStopCodex={() => void handleStopCodex()}
               onOpenQuickLaunch={() => setQuickLaunchOpen(true)}
-              onOpenModelSync={() => setModelSyncOpen(true)}
               onOpenStorageCleanup={() => setStorageCleanupOpen(true)}
               onOpenConfigDoctor={() => setConfigDoctorOpen(true)}
               onOpenMcpSkills={() => setMcpSkillsOpen(true)}
@@ -620,8 +617,12 @@ export function Launcher({
         routes={siteStatus?.routes ?? []}
         currentProvider={overview?.activeProvider ?? "WBZ"}
         currentBaseUrl={overview?.activeBaseUrl ?? null}
+        currentModel={overview?.activeModel ?? null}
         onOpenChange={setTokenConfigOpen}
         onApplied={() => {
+          void refreshOverview();
+        }}
+        onModelSaved={() => {
           void refreshOverview();
         }}
         onRequestLogin={() => handleOpenAuth("login")}
@@ -681,12 +682,6 @@ export function Launcher({
           showToast("success", `已快速启动 Codex（耗时 ${rep.elapsedMs}ms）`);
           window.setTimeout(() => void refreshOverview(), 1200);
         }}
-      />
-
-      <ModelSyncDialog
-        open={modelSyncOpen}
-        onOpenChange={setModelSyncOpen}
-        onSaved={() => void refreshOverview()}
       />
 
       <StorageCleanupDialog

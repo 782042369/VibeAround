@@ -105,7 +105,7 @@ export function QuickLaunchDialog({
               快速启动与启动优化
             </DialogTitle>
             <DialogDescription className="text-[12px] text-[#64748b]">
-              移植自 Codey 启动优化策略：精简宠物预加载、阻止诊断日志写盘、清理残留临时文件，减少卡在启动页的情况。
+              精简宠物预加载、阻止诊断日志写盘、清理残留临时文件，减少卡在启动页的情况。
             </DialogDescription>
           </DialogHeader>
         </div>
@@ -113,7 +113,7 @@ export function QuickLaunchDialog({
         <div className="min-w-0 space-y-4 overflow-y-auto px-6 py-5">
           <div className="divide-y divide-[#f1f5f9] overflow-hidden rounded-xl border border-[#e5eaf2] bg-white">
             <ToggleRow
-              title="打开 知行AI 时自动启动 Codex"
+              title="打开 知行Ai 时自动启动 Codex"
               description="开启后，打开本启动器将自动执行优化并直接拉起 Codex Desktop"
               checked={form.autoLaunchOnOpen}
               onChange={(v) => updateField("autoLaunchOnOpen", v)}
@@ -138,7 +138,7 @@ export function QuickLaunchDialog({
             />
             <ToggleRow
               title="已运行时先关闭再干净重启"
-              description="与 Codey 启动逻辑一致，避免多实例或旧锁冲突导致界面无响应"
+              description="避免多实例或旧锁冲突导致界面无响应"
               checked={form.relaunchIfRunning}
               onChange={(v) => updateField("relaunchIfRunning", v)}
             />

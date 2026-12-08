@@ -66,7 +66,7 @@ pub fn setup<R: Runtime>(app: &App<R>) -> Result<(), Box<dyn std::error::Error>>
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
         .menu(&menu)
-        .tooltip("VibeWbz")
+        .tooltip("知行Ai")
         .on_menu_event(move |app, event| match event.id().as_ref() {
             MENU_SHOW_WINDOW => {
                 if let Some(w) = app.get_webview_window(MAIN_WINDOW_LABEL) {

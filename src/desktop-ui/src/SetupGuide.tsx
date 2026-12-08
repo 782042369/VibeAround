@@ -81,7 +81,7 @@ export function SetupGuide() {
             aria-hidden="true"
             draggable={false}
           />
-          <span className="text-[13px] font-semibold text-white">VibeWbz</span>
+          <span className="text-[13px] font-semibold text-white">知行Ai</span>
           <span className="font-mono text-[10px] text-[#6e8183]">
             @{__APP_VERSION_LABEL__}
           </span>

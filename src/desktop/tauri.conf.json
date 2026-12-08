@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "VibeWbz",
+  "productName": "知行Ai",
   "version": "0.7.14",
   "identifier": "com.vibewbz.app",
   "build": {
@@ -19,7 +19,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "知行AI",
+        "title": "知行Ai",
         "url": "/",
         "width": 1024,
         "height": 720,
@@ -56,7 +56,11 @@
       "minimumSystemVersion": "10.15",
       "frameworks": []
     },
-    "windows": {}
+    "windows": {
+      "nsis": {
+        "languages": ["SimpChinese", "English"]
+      }
+    }
   },
   "plugins": {}
 }

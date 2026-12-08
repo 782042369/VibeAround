@@ -82,7 +82,7 @@ export function LocalizationDialog({
               Codex Desktop 一键汉化
             </DialogTitle>
             <DialogDescription className="text-[12px] text-[#64748b]">
-              参考 Codey 汉化机制，自动配置简体中文语言偏好并解锁桌面端内置中文开关，支持随时无损还原原版。
+              自动配置简体中文语言偏好并解锁桌面端内置中文开关，支持随时无损还原原版。
             </DialogDescription>
           </DialogHeader>
         </div>

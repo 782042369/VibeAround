@@ -82,7 +82,7 @@ async function performUpdateCheck(): Promise<UpdateCheckResult> {
         name:
           typeof release.name === "string" && release.name.trim()
             ? release.name.trim()
-            : `VibeWbz ${String(release.tag_name)}`,
+            : `知行Ai ${String(release.tag_name)}`,
         htmlUrl:
           typeof release.html_url === "string" && release.html_url
             ? release.html_url
@@ -120,7 +120,7 @@ function devPreviewUpdate(): UpdateCheckResult | null {
       currentVersion,
       latestVersion,
       tagName: `v${latestVersion}`,
-      name: `VibeWbz v${latestVersion}`,
+      name: `知行Ai v${latestVersion}`,
       htmlUrl: RELEASES_URL,
       publishedAt: new Date().toISOString(),
       downloadUrl: RELEASES_URL,

@@ -273,7 +273,7 @@ export function HomeView({
                 <Button
                   variant="outline"
                   onClick={onOpenQuickLaunch}
-                  title="配置 Codey 同款快速启动优化与自动启动"
+                  title="配置快速启动优化与自动启动"
                   className="h-9 border-[#dbe2ec] bg-white px-3 text-[12px] font-medium text-[#334155] hover:bg-[#f8fafc] active:scale-[0.98]"
                 >
                   <Zap
@@ -374,16 +374,18 @@ export function HomeView({
             </span>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#0f172a]">
-                中转配置
+                端点与模型
                 {overview?.hasApiKey && (
                   <CheckCircle2 className="h-3.5 w-3.5 text-[#10b981]" />
                 )}
               </div>
               <p className="mt-0.5 truncate text-[11px] text-[#64748b]">
                 {overview?.hasApiKey
-                  ? overview.remoteCompactionEnabled
-                    ? `${overview.activeProvider} · 远程压缩`
-                    : `已绑定 ${overview.activeProvider}`
+                  ? overview.activeModel
+                    ? `${overview.activeProvider} · ${overview.activeModel}`
+                    : overview.remoteCompactionEnabled
+                      ? `${overview.activeProvider} · 远程压缩`
+                      : `已绑定 ${overview.activeProvider}`
                   : "一键配好 · 远程压缩"}
               </p>
             </div>

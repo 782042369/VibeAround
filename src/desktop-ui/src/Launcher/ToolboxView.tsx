@@ -3,7 +3,6 @@ import {
   Activity,
   Blocks,
   ChevronRight,
-  Cpu,
   CreditCard,
   Download,
   FileDown,
@@ -52,7 +51,6 @@ export function ToolboxView({
   onRestartCodex,
   onStopCodex,
   onOpenQuickLaunch,
-  onOpenModelSync,
   onOpenStorageCleanup,
   onOpenConfigDoctor,
   onOpenMcpSkills,
@@ -78,7 +76,6 @@ export function ToolboxView({
   onRestartCodex: () => void;
   onStopCodex: () => void;
   onOpenQuickLaunch: () => void;
-  onOpenModelSync: () => void;
   onOpenStorageCleanup: () => void;
   onOpenConfigDoctor: () => void;
   onOpenMcpSkills: () => void;
@@ -212,8 +209,12 @@ export function ToolboxView({
 
           <PrimaryToolCard
             icon={<KeyRound className="h-4.5 w-4.5" />}
-            title="配置 Codex 中转端点"
-            description="一键自动写入令牌与加速线路，默认开启远程压缩与防 401 优化"
+            title="配置 Codex 端点与模型"
+            description={
+              overview?.activeModel
+                ? `中转令牌、加速线路、远程压缩 · 当前模型 ${overview.activeModel}`
+                : "统一配置中转令牌、加速线路、远程压缩与默认模型档位"
+            }
             badge={
               overview?.hasApiKey
                 ? overview.remoteCompactionEnabled
@@ -248,11 +249,10 @@ export function ToolboxView({
             className="border-b border-[#f1f5f9]"
           />
           <UtilityRow
-            icon={<Cpu className="h-4 w-4" />}
-            title="同步模型与默认档位"
-            description="拉取中转站模型目录，切换默认模型与思考深度"
-            meta={overview?.activeModel || undefined}
-            onClick={onOpenModelSync}
+            icon={<Zap className="h-4 w-4" />}
+            title="快速启动与启动优化"
+            description="精简预加载、清理残留锁与配置自动启动"
+            onClick={onOpenQuickLaunch}
             className="border-b border-[#f1f5f9] sm:border-r"
           />
           <UtilityRow
@@ -327,18 +327,6 @@ export function ToolboxView({
                   : "未安装"}
             </span>
           </div>
-
-          <span className="hidden h-3.5 w-px bg-[#e2e8f0] sm:inline-block" />
-
-          <button
-            type="button"
-            onClick={onOpenQuickLaunch}
-            className="inline-flex items-center gap-1.5 text-[12px] text-[#64748b] transition-colors hover:text-[#2563eb]"
-          >
-            <Zap className="h-3.5 w-3.5" />
-            <span>快速启动优化</span>
-            <ChevronRight className="h-3 w-3" />
-          </button>
 
           <span className="hidden h-3.5 w-px bg-[#e2e8f0] sm:inline-block" />
 

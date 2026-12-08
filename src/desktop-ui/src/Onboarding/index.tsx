@@ -657,7 +657,7 @@ export default function Onboarding({
         />
         <div className="relative z-10 flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
           <span className="text-[13px] font-semibold text-foreground">
-            知行AI
+            知行Ai
           </span>
           <span className="font-mono text-[10px] text-muted-foreground/60">
             @{__APP_VERSION_LABEL__}
