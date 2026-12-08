@@ -30,7 +30,8 @@ import {
 } from "motion/react";
 
 import { HeroWebGLCanvas } from "./components/HeroWebGLCanvas";
-import { MagneticButton } from "./components/MagneticButton";
+import { LiquidGlassButton } from "./components/LiquidGlassButton";
+import { LiquidGlassToggle } from "./components/LiquidGlassToggle";
 
 const CompressionWebGL = lazy(() =>
   import("./components/CompressionWebGL").then((m) => ({
@@ -318,14 +319,16 @@ export function App() {
               中转站
               <ArrowUpRight className="h-3.5 w-3.5" weight="bold" />
             </a>
-            <a
+            <LiquidGlassButton
+              variant="primary"
+              magnetic={false}
               href={platform.canDirectDownload ? platform.downloadUrl : "#download"}
               download={platform.canDirectDownload ? platform.fileName : undefined}
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#2997ff] px-4 text-[13px] font-semibold text-[#04070d] transition-all hover:bg-[#4dabff] active:scale-[0.98]"
+              className="h-9 px-4 text-[13px]"
             >
               <DownloadSimple className="h-4 w-4" weight="bold" />
               {isMac ? "下载 macOS 版" : isWin ? "下载 Windows 版" : "获取客户端"}
-            </a>
+            </LiquidGlassButton>
           </div>
         </div>
       </header>
@@ -418,7 +421,8 @@ export function App() {
                 }}
                 className="mt-8 flex flex-wrap items-center gap-3.5"
               >
-                <MagneticButton
+                <LiquidGlassButton
+                  variant="primary"
                   href={
                     platform.canDirectDownload
                       ? platform.downloadUrl
@@ -430,7 +434,7 @@ export function App() {
                     platform.canDirectDownload ? platform.fileName : undefined
                   }
                   onClick={handlePrimaryHeroAction}
-                  className="inline-flex h-12 items-center gap-2.5 whitespace-nowrap rounded-full bg-[#2997ff] px-7 text-[15px] font-semibold text-[#04070d] shadow-[0_12px_36px_-10px_rgba(41,151,255,0.65)] transition-all hover:bg-[#4dabff] active:scale-[0.98]"
+                  className="h-12 px-7 text-[15px]"
                 >
                   {isMac ? (
                     <AppleLogo className="h-5 w-5" weight="fill" />
@@ -445,19 +449,20 @@ export function App() {
                       : platform.primaryButtonLabel}
                   </span>
                   {platform.canDirectDownload && platform.sizeLabel && (
-                    <span className="rounded-full bg-[#04070d]/15 px-2 py-0.5 font-mono text-[11.5px] font-semibold">
+                    <span className="rounded-full bg-white/18 px-2 py-0.5 font-mono text-[11.5px] font-semibold text-white">
                       {platform.sizeLabel}
                     </span>
                   )}
-                </MagneticButton>
+                </LiquidGlassButton>
 
-                <a
+                <LiquidGlassButton
+                  variant="crystal"
                   href="#download"
-                  className="optical-glass inline-flex h-12 items-center gap-2 whitespace-nowrap rounded-full px-6 text-[14.5px] font-medium text-[#f5f6f8] transition-all hover:border-white/25 hover:bg-white/[0.08] active:scale-[0.98]"
+                  className="h-12 px-6 text-[14.5px]"
                 >
                   查看全部平台
-                  <ArrowDown className="h-4 w-4 text-[#98a3b8]" weight="bold" />
-                </a>
+                  <ArrowDown className="h-4 w-4 text-[#bfe5ff]" weight="bold" />
+                </LiquidGlassButton>
               </motion.div>
             </motion.div>
           </div>
@@ -673,14 +678,14 @@ export function App() {
                 </div>
 
                 <div className="mt-6">
-                  <button
-                    type="button"
+                  <LiquidGlassButton
+                    variant="crystal"
                     onClick={() => setPulseCount((c) => c + 1)}
-                    className="optical-glass inline-flex h-10 items-center gap-2 rounded-full px-5 text-[13.5px] font-medium text-[#f5f6f8] transition-all hover:border-[#2997ff]/50 hover:text-[#7cc2ff] active:scale-[0.98]"
+                    className="h-10.5 px-5 text-[13.5px]"
                   >
-                    <Sparkle className="h-4 w-4 text-[#2997ff]" weight="fill" />
+                    <Sparkle className="h-4 w-4 text-[#7dd3fc]" weight="fill" />
                     演示压缩效果
-                  </button>
+                  </LiquidGlassButton>
                 </div>
               </motion.div>
 
@@ -842,25 +847,16 @@ export function App() {
                             {item.tag}
                           </span>
                         </div>
-                        <button
-                          type="button"
-                          aria-label={`切换 ${item.name}`}
-                          onClick={() =>
+                        <LiquidGlassToggle
+                          checked={on}
+                          ariaLabel={`切换 ${item.name}`}
+                          onChange={(next) =>
                             setMcpToggles((prev) => ({
                               ...prev,
-                              [item.name]: !prev[item.name],
+                              [item.name]: next,
                             }))
                           }
-                          className={`relative inline-flex h-5 w-9 cursor-pointer items-center rounded-full transition-colors ${
-                            on ? "bg-[#2997ff]" : "bg-white/15"
-                          }`}
-                        >
-                          <span
-                            className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
-                              on ? "translate-x-4.5" : "translate-x-0.5"
-                            }`}
-                          />
-                        </button>
+                        />
                       </div>
                     );
                   })}
@@ -892,22 +888,21 @@ export function App() {
                   <div className="mb-2 text-[11.5px] text-[#8b99b0]">
                     默认思考深度
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-2.5">
                     {REASONING_TIERS.map((tier) => {
                       const active = selectedTier === tier.id;
                       return (
-                        <button
+                        <LiquidGlassButton
                           key={tier.id}
-                          type="button"
+                          variant="subtle"
+                          active={active}
+                          magnetic={false}
+                          fullWidth
                           onClick={() => setSelectedTier(tier.id)}
-                          className={`rounded-xl border px-3 py-2 text-[12.5px] font-medium transition-all ${
-                            active
-                              ? "border-[#2997ff] bg-[#2997ff]/18 text-[#f5f6f8]"
-                              : "border-white/[0.08] bg-[#0a0d14] text-[#8b99b0] hover:border-white/20"
-                          }`}
+                          className="h-10 w-full px-3 text-[12.5px]"
                         >
                           {tier.label}
-                        </button>
+                        </LiquidGlassButton>
                       );
                     })}
                   </div>
@@ -1015,18 +1010,15 @@ export function App() {
                   </div>
 
                   <div className="mt-6 flex flex-wrap items-center gap-3">
-                    <MagneticButton
+                    <LiquidGlassButton
+                      variant={isMac ? "primary" : "crystal"}
                       href={RELEASE_INFO.macDmgUrl}
                       download={RELEASE_INFO.macDmgFileName}
-                      className={`inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full px-6 text-[14.5px] font-semibold transition-all active:scale-[0.98] ${
-                        isMac
-                          ? "bg-[#2997ff] text-[#04070d] hover:bg-[#4dabff]"
-                          : "optical-glass text-[#f5f6f8] hover:border-white/25"
-                      }`}
+                      className="h-11 px-6 text-[14.5px]"
                     >
                       <DownloadSimple className="h-4 w-4" weight="bold" />
                       下载 macOS 版 (.dmg)
-                    </MagneticButton>
+                    </LiquidGlassButton>
 
                     <span className="font-mono text-[12.5px] text-[#98a3b8]">
                       v{RELEASE_INFO.version} · {RELEASE_INFO.macDmgSizeLabel}
@@ -1080,18 +1072,15 @@ export function App() {
                   </div>
 
                   <div className="mt-6 flex flex-wrap items-center gap-3">
-                    <MagneticButton
+                    <LiquidGlassButton
+                      variant={isWin ? "primary" : "crystal"}
                       href={RELEASE_INFO.winExeUrl}
                       download={RELEASE_INFO.winExeFileName}
-                      className={`inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full px-6 text-[14.5px] font-semibold transition-all active:scale-[0.98] ${
-                        isWin
-                          ? "bg-[#2997ff] text-[#04070d] hover:bg-[#4dabff]"
-                          : "optical-glass text-[#f5f6f8] hover:border-white/25"
-                      }`}
+                      className="h-11 px-6 text-[14.5px]"
                     >
                       <DownloadSimple className="h-4 w-4" weight="bold" />
                       下载 Windows 版 (.exe)
-                    </MagneticButton>
+                    </LiquidGlassButton>
 
                     <span className="font-mono text-[12.5px] text-[#98a3b8]">
                       v{RELEASE_INFO.version} · {RELEASE_INFO.winExeSizeLabel}
