@@ -12,19 +12,21 @@ export interface DetectedPlatform {
   badgeText: string;
   primaryButtonLabel: string;
   subNote: string;
+  sizeLabel: string;
   canDirectDownload: boolean;
   downloadUrl: string;
   fileName: string;
 }
 
 export const RELEASE_INFO = {
-  version: "0.7.12",
+  version: "0.7.13",
   releasedAt: "2026-12-08",
   macDmgUrl: "/downloads/VibeWbz_0.7.12_x64.dmg",
   macDmgFileName: "VibeWbz_0.7.12_x64.dmg",
   macDmgSizeLabel: "10.8 MB",
-  macDmgSha256:
-    "60a34a23ac3d58420291036d7cfca884ab713b356bd3110ddac383feb0162e6b",
+  winExeUrl: "/downloads/VibeWbz_windows-x64-installer-nsis.exe",
+  winExeFileName: "VibeWbz_windows-x64-installer-nsis.exe",
+  winExeSizeLabel: "5.9 MB",
   relayPortalUrl: "https://ai.939593.xyz",
 } as const;
 
@@ -68,6 +70,7 @@ export function buildPlatformInfo(kind: PlatformKind): DetectedPlatform {
         badgeText: "当前设备：macOS · Apple Silicon",
         primaryButtonLabel: "下载 macOS 版",
         subNote: `v${RELEASE_INFO.version} · ${RELEASE_INFO.macDmgSizeLabel} · 支持 M 系列与 Intel Mac，下载后拖进应用程序即可`,
+        sizeLabel: RELEASE_INFO.macDmgSizeLabel,
         canDirectDownload: true,
         downloadUrl: RELEASE_INFO.macDmgUrl,
         fileName: RELEASE_INFO.macDmgFileName,
@@ -80,6 +83,7 @@ export function buildPlatformInfo(kind: PlatformKind): DetectedPlatform {
         badgeText: "当前设备：macOS · Intel",
         primaryButtonLabel: "下载 macOS 版",
         subNote: `v${RELEASE_INFO.version} · ${RELEASE_INFO.macDmgSizeLabel} · 适用于 Intel Mac，下载后拖进应用程序即可`,
+        sizeLabel: RELEASE_INFO.macDmgSizeLabel,
         canDirectDownload: true,
         downloadUrl: RELEASE_INFO.macDmgUrl,
         fileName: RELEASE_INFO.macDmgFileName,
@@ -89,12 +93,13 @@ export function buildPlatformInfo(kind: PlatformKind): DetectedPlatform {
         kind,
         osLabel: "Windows",
         archLabel: "x64",
-        badgeText: "当前设备：Windows",
-        primaryButtonLabel: "查看 Windows 进度",
-        subNote: "Windows 版正在收尾打包，可以先去中转站领令牌，或复制链接到 Mac 上安装",
-        canDirectDownload: false,
-        downloadUrl: "#download",
-        fileName: RELEASE_INFO.macDmgFileName,
+        badgeText: "当前设备：Windows 10 / 11",
+        primaryButtonLabel: "下载 Windows 版",
+        subNote: `v${RELEASE_INFO.version} · ${RELEASE_INFO.winExeSizeLabel} · 支持 Windows 10 / 11 (64 位)，下载后双击安装即可`,
+        sizeLabel: RELEASE_INFO.winExeSizeLabel,
+        canDirectDownload: true,
+        downloadUrl: RELEASE_INFO.winExeUrl,
+        fileName: RELEASE_INFO.winExeFileName,
       };
     case "mobile":
       return {
@@ -103,7 +108,8 @@ export function buildPlatformInfo(kind: PlatformKind): DetectedPlatform {
         archLabel: "请在电脑上下载",
         badgeText: "当前设备：手机",
         primaryButtonLabel: "复制链接发到电脑",
-        subNote: "这是电脑端桌面工具，复制链接发到 Mac 上打开就能直接安装",
+        subNote: "这是电脑端桌面工具，复制链接发到 Mac 或 Windows 电脑上打开即可安装",
+        sizeLabel: "",
         canDirectDownload: false,
         downloadUrl: "#download",
         fileName: RELEASE_INFO.macDmgFileName,
@@ -115,7 +121,8 @@ export function buildPlatformInfo(kind: PlatformKind): DetectedPlatform {
         archLabel: "桌面环境",
         badgeText: "当前设备：Linux",
         primaryButtonLabel: "查看安装包",
-        subNote: "目前先提供 macOS 正式版，其他平台正在陆续补充",
+        subNote: "目前已提供 macOS 与 Windows 10 / 11 正式安装包",
+        sizeLabel: "",
         canDirectDownload: false,
         downloadUrl: "#download",
         fileName: RELEASE_INFO.macDmgFileName,
@@ -131,7 +138,6 @@ export function detectInitialPlatform(): DetectedPlatform {
   const navPlatform = navigator.platform || "";
 
   if (/iPhone|iPad|iPod|Android|Mobile/i.test(ua)) {
-    // iPadOS desktop-mode Safari reports Macintosh with touch points
     const isIpadDesktop =
       /Macintosh/i.test(ua) && navigator.maxTouchPoints > 1;
     if (isIpadDesktop || /iPhone|iPad|iPod|Android|Mobile/i.test(ua)) {

@@ -1,12 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import {
   AppleLogo,
   ArrowDown,
   ArrowUpRight,
-  Check,
   CheckCircle,
   ClockCounterClockwise,
-  Copy,
   Cpu,
   CreditCard,
   Desktop,
@@ -31,9 +29,14 @@ import {
   useTransform,
 } from "motion/react";
 
-import { CompressionWebGL } from "./components/CompressionWebGL";
 import { HeroWebGLCanvas } from "./components/HeroWebGLCanvas";
 import { MagneticButton } from "./components/MagneticButton";
+
+const CompressionWebGL = lazy(() =>
+  import("./components/CompressionWebGL").then((m) => ({
+    default: m.CompressionWebGL,
+  })),
+);
 import {
   RELEASE_INFO,
   detectInitialPlatform,
@@ -258,6 +261,7 @@ export function App() {
   const activeStage = WORKFLOW_STAGES[activeStageIdx];
   const isMac =
     platform.kind === "macos-arm64" || platform.kind === "macos-x64";
+  const isWin = platform.kind === "windows";
 
   return (
     <div className="min-h-[100dvh] bg-[#06070a] text-[#f5f6f8]">
@@ -320,7 +324,7 @@ export function App() {
               className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#2997ff] px-4 text-[13px] font-semibold text-[#04070d] transition-all hover:bg-[#4dabff] active:scale-[0.98]"
             >
               <DownloadSimple className="h-4 w-4" weight="bold" />
-              {isMac ? "下载 macOS 版" : "获取客户端"}
+              {isMac ? "下载 macOS 版" : isWin ? "下载 Windows 版" : "获取客户端"}
             </a>
           </div>
         </div>
@@ -440,9 +444,9 @@ export function App() {
                       ? "已复制下载页链接"
                       : platform.primaryButtonLabel}
                   </span>
-                  {platform.canDirectDownload && (
+                  {platform.canDirectDownload && platform.sizeLabel && (
                     <span className="rounded-full bg-[#04070d]/15 px-2 py-0.5 font-mono text-[11.5px] font-semibold">
-                      {RELEASE_INFO.macDmgSizeLabel}
+                      {platform.sizeLabel}
                     </span>
                   )}
                 </MagneticButton>
@@ -686,10 +690,16 @@ export function App() {
                 onClick={() => setPulseCount((c) => c + 1)}
                 className="titanium-card relative h-[360px] overflow-hidden rounded-[28px] will-change-transform sm:h-[430px] lg:col-span-7"
               >
-                <CompressionWebGL
-                  pulseTrigger={pulseCount}
-                  scrollProgressRef={compressionScrollRef}
-                />
+                <Suspense
+                  fallback={
+                    <div className="h-full w-full bg-[radial-gradient(circle_at_50%_50%,rgba(41,151,255,0.12),transparent_65%)]" />
+                  }
+                >
+                  <CompressionWebGL
+                    pulseTrigger={pulseCount}
+                    scrollProgressRef={compressionScrollRef}
+                  />
+                </Suspense>
                 <div className="pointer-events-none absolute inset-x-5 top-5 flex items-center justify-between text-[11.5px] text-[#98a3b8]">
                   <span className="rounded-full bg-[#06070a]/75 px-3 py-1 ring-1 ring-white/10">
                     长对话内容
@@ -963,28 +973,34 @@ export function App() {
               </p>
             </div>
 
-            {/* Platform Cards (2-Column Asymmetric: Live macOS Release + Windows Roadmap) */}
+            {/* Platform Cards (Balanced Dual-Platform: macOS + Windows Live Downloads) */}
             <motion.div
               style={reduce ? undefined : { y: downloadCardsY }}
-              className="mt-12 grid grid-cols-1 gap-5 will-change-transform md:grid-cols-12"
+              className="mt-12 grid grid-cols-1 gap-5 will-change-transform md:grid-cols-2"
             >
               {/* macOS Live Release Card */}
               <div
-                className={`rounded-[24px] p-7 transition-all md:col-span-7 ${
+                className={`flex flex-col justify-between rounded-[24px] p-7 transition-all ${
                   isMac
                     ? "border border-[#2997ff]/50 bg-[#0f1624] shadow-[0_24px_64px_-32px_rgba(41,151,255,0.5)]"
                     : "titanium-card"
                 }`}
               >
-                <div className="flex items-start justify-between gap-4">
+                <div>
                   <div className="flex items-center gap-3.5">
-                    <div className="grid h-12 w-12 place-items-center rounded-2xl bg-[#2997ff]/15 text-[#2997ff] ring-1 ring-[#2997ff]/30">
+                    <div
+                      className={`grid h-12 w-12 place-items-center rounded-2xl ring-1 ${
+                        isMac
+                          ? "bg-[#2997ff]/15 text-[#2997ff] ring-[#2997ff]/30"
+                          : "bg-white/[0.06] text-[#c7d3e6] ring-white/10"
+                      }`}
+                    >
                       <AppleLogo className="h-6 w-6" weight="fill" />
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
                         <h3 className="text-[19px] font-semibold text-[#f5f6f8]">
-                          macOS 桌面安装包
+                          macOS 版
                         </h3>
                         {isMac && (
                           <span className="rounded-full bg-[#2997ff] px-2.5 py-0.5 text-[11px] font-semibold text-[#04070d]">
@@ -993,49 +1009,57 @@ export function App() {
                         )}
                       </div>
                       <p className="mt-0.5 text-[13px] text-[#98a3b8]">
-                        支持 Apple Silicon (M1–M4) 与 Intel Mac · macOS 12 及以上
+                        支持 Apple 芯片与 Intel Mac · macOS 12 及以上
                       </p>
                     </div>
                   </div>
+
+                  <div className="mt-6 flex flex-wrap items-center gap-3">
+                    <MagneticButton
+                      href={RELEASE_INFO.macDmgUrl}
+                      download={RELEASE_INFO.macDmgFileName}
+                      className={`inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full px-6 text-[14.5px] font-semibold transition-all active:scale-[0.98] ${
+                        isMac
+                          ? "bg-[#2997ff] text-[#04070d] hover:bg-[#4dabff]"
+                          : "optical-glass text-[#f5f6f8] hover:border-white/25"
+                      }`}
+                    >
+                      <DownloadSimple className="h-4 w-4" weight="bold" />
+                      下载 macOS 版 (.dmg)
+                    </MagneticButton>
+
+                    <span className="font-mono text-[12.5px] text-[#98a3b8]">
+                      v{RELEASE_INFO.version} · {RELEASE_INFO.macDmgSizeLabel}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="mt-6 flex flex-wrap items-center gap-3">
-                  <MagneticButton
-                    href={RELEASE_INFO.macDmgUrl}
-                    download={RELEASE_INFO.macDmgFileName}
-                    className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full bg-[#2997ff] px-6 text-[14.5px] font-semibold text-[#04070d] transition-all hover:bg-[#4dabff] active:scale-[0.98]"
-                  >
-                    <DownloadSimple className="h-4 w-4" weight="bold" />
-                    下载 macOS 版 (.dmg)
-                  </MagneticButton>
-
-                  <span className="font-mono text-[12.5px] text-[#98a3b8]">
-                    v{RELEASE_INFO.version} · {RELEASE_INFO.macDmgSizeLabel}
-                  </span>
-                </div>
-
-                {/* Clean Privacy & Integrity Note (no intimidating raw hex hash dump) */}
-                <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-white/[0.08] bg-[#07090f] px-4 py-3 text-[12.5px] text-[#98a3b8]">
+                <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-white/[0.08] bg-[#07090f] px-4 py-3 text-[12.5px] text-[#98a3b8]">
                   <span className="inline-flex items-center gap-1.5 text-[#c7d3e6]">
                     <ShieldCheck className="h-4 w-4 text-[#2997ff]" weight="fill" />
-                    原版安装包已校验
+                    原版镜像已校验
                   </span>
-                  <span>所有配置仅存于本机</span>
-                  <span>支持随时无损还原</span>
+                  <span>拖拽进应用程序即可使用</span>
                 </div>
               </div>
 
-              {/* Windows & Web Relay Card */}
+              {/* Windows Live Release Card */}
               <div
-                className={`flex flex-col justify-between rounded-[24px] p-7 md:col-span-5 ${
-                  platform.kind === "windows"
-                    ? "border border-[#2997ff]/45 bg-[#0f1624]"
+                className={`flex flex-col justify-between rounded-[24px] p-7 transition-all ${
+                  isWin
+                    ? "border border-[#2997ff]/50 bg-[#0f1624] shadow-[0_24px_64px_-32px_rgba(41,151,255,0.5)]"
                     : "titanium-card"
                 }`}
               >
                 <div>
                   <div className="flex items-center gap-3.5">
-                    <div className="grid h-12 w-12 place-items-center rounded-2xl bg-white/[0.06] text-[#c7d3e6] ring-1 ring-white/10">
+                    <div
+                      className={`grid h-12 w-12 place-items-center rounded-2xl ring-1 ${
+                        isWin
+                          ? "bg-[#2997ff]/15 text-[#2997ff] ring-[#2997ff]/30"
+                          : "bg-white/[0.06] text-[#c7d3e6] ring-white/10"
+                      }`}
+                    >
                       <WindowsLogo className="h-6 w-6" weight="fill" />
                     </div>
                     <div>
@@ -1043,51 +1067,44 @@ export function App() {
                         <h3 className="text-[19px] font-semibold text-[#f5f6f8]">
                           Windows 版
                         </h3>
-                        {platform.kind === "windows" && (
-                          <span className="rounded-full bg-[#2997ff]/20 px-2.5 py-0.5 text-[11px] font-medium text-[#7cc2ff]">
-                            当前设备
+                        {isWin && (
+                          <span className="rounded-full bg-[#2997ff] px-2.5 py-0.5 text-[11px] font-semibold text-[#04070d]">
+                            适配当前设备
                           </span>
                         )}
                       </div>
                       <p className="mt-0.5 text-[13px] text-[#98a3b8]">
-                        Windows 10 / 11 (x64) 即将发布
+                        支持 Windows 10 / 11 (64 位) · 安装向导一键完成
                       </p>
                     </div>
                   </div>
 
-                  <p className="mt-5 text-[13.5px] leading-relaxed text-[#98a3b8]">
-                    安装包正在做最后测试。现在可以先打开中转站网页端创建令牌，或者复制链接到 Mac 上直接安装。
-                  </p>
+                  <div className="mt-6 flex flex-wrap items-center gap-3">
+                    <MagneticButton
+                      href={RELEASE_INFO.winExeUrl}
+                      download={RELEASE_INFO.winExeFileName}
+                      className={`inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full px-6 text-[14.5px] font-semibold transition-all active:scale-[0.98] ${
+                        isWin
+                          ? "bg-[#2997ff] text-[#04070d] hover:bg-[#4dabff]"
+                          : "optical-glass text-[#f5f6f8] hover:border-white/25"
+                      }`}
+                    >
+                      <DownloadSimple className="h-4 w-4" weight="bold" />
+                      下载 Windows 版 (.exe)
+                    </MagneticButton>
+
+                    <span className="font-mono text-[12.5px] text-[#98a3b8]">
+                      v{RELEASE_INFO.version} · {RELEASE_INFO.winExeSizeLabel}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="mt-6 flex flex-wrap items-center gap-2.5">
-                  <a
-                    href={RELEASE_INFO.relayPortalUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="optical-glass inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[13.5px] font-medium text-[#f5f6f8] transition-all hover:border-white/25 active:scale-[0.98]"
-                  >
-                    打开中转站
-                    <ArrowUpRight className="h-3.5 w-3.5" weight="bold" />
-                  </a>
-
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyPageLink()}
-                    className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.09] px-4 text-[13px] font-medium text-[#98a3b8] transition-colors hover:border-white/20 hover:text-white"
-                  >
-                    {copiedLink ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-[#2997ff]" weight="bold" />
-                        已复制链接
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5" weight="bold" />
-                        复制本页链接
-                      </>
-                    )}
-                  </button>
+                <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-white/[0.08] bg-[#07090f] px-4 py-3 text-[12.5px] text-[#98a3b8]">
+                  <span className="inline-flex items-center gap-1.5 text-[#c7d3e6]">
+                    <ShieldCheck className="h-4 w-4 text-[#2997ff]" weight="fill" />
+                    原版安装程序已校验
+                  </span>
+                  <span>双击运行，30 秒完成安装</span>
                 </div>
               </div>
             </motion.div>
@@ -1099,7 +1116,9 @@ export function App() {
                   01
                 </div>
                 <div className="mt-1 text-[14px] font-medium text-[#f5f6f8]">
-                  打开 DMG，拖进「应用程序」
+                  {isWin
+                    ? "双击安装包，按提示完成安装"
+                    : "打开 DMG，拖进「应用程序」"}
                 </div>
               </div>
               <div className="sm:px-5">
@@ -1151,7 +1170,14 @@ export function App() {
               download={RELEASE_INFO.macDmgFileName}
               className="transition-colors hover:text-[#f5f6f8]"
             >
-              直接下载 DMG
+              macOS 版
+            </a>
+            <a
+              href={RELEASE_INFO.winExeUrl}
+              download={RELEASE_INFO.winExeFileName}
+              className="transition-colors hover:text-[#f5f6f8]"
+            >
+              Windows 版
             </a>
           </div>
         </div>
