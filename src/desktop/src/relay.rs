@@ -1331,6 +1331,9 @@ pub async fn relay_list_tokens() -> Result<Vec<RelayTokenInfo>, String> {
     Ok(parse_token_list(body.get("data").unwrap_or(&Value::Null)))
 }
 
+pub const DEFAULT_CODEX_GROUP: &str = "天才程序员-pro号池-稳定";
+pub const DEFAULT_CODEX_TOKEN_NAME: &str = "知行Ai-Pro稳定";
+
 #[tauri::command]
 pub async fn relay_create_token(
     request: RelayCreateTokenRequest,
@@ -1338,11 +1341,16 @@ pub async fn relay_create_token(
     let mut session = load_stored_session().ok_or_else(|| "请先登录中转站账号".to_string())?;
     let name = request.name.trim();
     let name = if name.is_empty() {
-        "VibeWbz-Codex"
+        DEFAULT_CODEX_TOKEN_NAME
     } else {
         name
     };
-    let group = request.group.unwrap_or_default();
+    let group_raw = request.group.unwrap_or_default();
+    let group = if group_raw.trim().is_empty() {
+        DEFAULT_CODEX_GROUP.to_string()
+    } else {
+        group_raw.trim().to_string()
+    };
 
     let (_, body) = send_authed_json(
         &mut session,
@@ -1366,6 +1374,54 @@ pub async fn relay_create_token(
         return Err(extract_api_error(&body, "创建令牌失败"));
     }
     relay_list_tokens().await
+}
+
+/// Ensures an active relay token exists for the requested `group`.
+/// Reuses an existing active token in that group when available; otherwise creates one automatically.
+/// Returns `(token_info, full_sk_key, created_new)`.
+pub async fn ensure_group_token(
+    group: &str,
+    token_name: &str,
+) -> Result<(RelayTokenInfo, String, bool)> {
+    let target_group = if group.trim().is_empty() {
+        DEFAULT_CODEX_GROUP
+    } else {
+        group.trim()
+    };
+    let desired_name = if token_name.trim().is_empty() {
+        DEFAULT_CODEX_TOKEN_NAME
+    } else {
+        token_name.trim()
+    };
+
+    let existing = relay_list_tokens().await.map_err(|e| anyhow!(e))?;
+    if let Some(matched) = existing
+        .iter()
+        .filter(|t| t.status == 1 && t.group.trim() == target_group)
+        .max_by_key(|t| (t.name.contains("知行"), t.unlimited_quota, t.id))
+        .cloned()
+    {
+        let full_key = resolve_full_token_key(matched.id, Some(&matched.key)).await?;
+        return Ok((matched, full_key, false));
+    }
+
+    let updated = relay_create_token(RelayCreateTokenRequest {
+        name: desired_name.to_string(),
+        group: Some(target_group.to_string()),
+    })
+    .await
+    .map_err(|e| anyhow!(e))?;
+
+    let created = updated
+        .iter()
+        .filter(|t| t.status == 1 && t.group.trim() == target_group)
+        .max_by_key(|t| (t.name == desired_name, t.id))
+        .or_else(|| updated.iter().filter(|t| t.status == 1).max_by_key(|t| t.id))
+        .cloned()
+        .ok_or_else(|| anyhow!("已创建令牌但未能读取列表，请稍后重试"))?;
+
+    let full_key = resolve_full_token_key(created.id, Some(&created.key)).await?;
+    Ok((created, full_key, true))
 }
 
 pub async fn resolve_full_token_key(token_id: i64, fallback_key: Option<&str>) -> Result<String> {

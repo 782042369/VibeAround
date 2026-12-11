@@ -26,6 +26,7 @@ import {
   codexGetOverview,
   codexGetQuickLaunchSettings,
   codexQuickLaunchDesktop,
+  codexSmartLaunchDesktop,
   codexOpenConfigDir,
   codexStopDesktop,
   formatError,
@@ -47,6 +48,7 @@ import { ConfigDoctorDialog } from "./ConfigDoctorDialog";
 import { HomeView } from "./HomeView";
 import { LocalizationDialog } from "./LocalizationDialog";
 import { McpSkillsDialog } from "./McpSkillsDialog";
+import { OneClickOptimizeDialog } from "./OneClickOptimizeDialog";
 import { QuickLaunchDialog } from "./QuickLaunchDialog";
 import { RouteSpeedDialog } from "./RouteSpeedDialog";
 import { SessionRecoveryDialog } from "./SessionRecoveryDialog";
@@ -91,6 +93,9 @@ export function Launcher({
     "login",
   );
   const [tokenConfigOpen, setTokenConfigOpen] = useState(false);
+  const [autoRunOneClick, setAutoRunOneClick] = useState(false);
+  const [pendingOneClickAfterLogin, setPendingOneClickAfterLogin] = useState(false);
+  const [oneClickOptimizeOpen, setOneClickOptimizeOpen] = useState(false);
   const [localizationOpen, setLocalizationOpen] = useState(false);
   const [sessionRecoveryOpen, setSessionRecoveryOpen] = useState(false);
   const [routeSpeedOpen, setRouteSpeedOpen] = useState(false);
@@ -269,13 +274,17 @@ export function Launcher({
   const handleLaunchCodex = async () => {
     setLaunchingCodex(true);
     try {
-      const rep = await codexQuickLaunchDesktop();
-      const cleanedHint =
-        rep.cleanedFiles > 0 ? `，清理 ${rep.cleanedFiles} 个临时文件` : "";
-      showToast(
-        "success",
-        `已快速启动 Codex（${rep.elapsedMs}ms${cleanedHint}）`,
-      );
+      const rep = await codexSmartLaunchDesktop();
+      const badges: string[] = [];
+      if (rep.autoConfigured) badges.push("自动配置");
+      if (rep.autoLocalized) badges.push("中文汉化");
+      if (rep.fixedIssuesCount > 0) badges.push(`修复 ${rep.fixedIssuesCount} 项`);
+      const savedBytes = rep.bytesFreed + rep.sqliteSavedBytes;
+      if (savedBytes >= 1024 * 100) {
+        badges.push(`清理 ${(savedBytes / (1024 * 1024)).toFixed(1)}MB`);
+      }
+      const summary = badges.length > 0 ? `（已完成：${badges.join(" · ")}）` : "（已自动执行全部优化）";
+      showToast("success", `已启动 Codex${summary}`);
       window.setTimeout(() => void refreshOverview(), 1200);
     } catch (err) {
       showToast("error", formatError(err));
@@ -558,11 +567,12 @@ export function Launcher({
               onInstallDesktop={() => setCodexManagerOpen(true)}
               onLaunchCodex={() => void handleLaunchCodex()}
               onStopCodex={() => void handleStopCodex()}
-              onOpenQuickLaunch={() => setQuickLaunchOpen(true)}
-              quickLaunchAutoEnabled={Boolean(quickLaunchSettings?.autoLaunchOnOpen)}
-              onOpenTokenConfig={() => setTokenConfigOpen(true)}
+              onOpenTokenConfig={() => {
+                setAutoRunOneClick(false);
+                setTokenConfigOpen(true);
+              }}
               onOpenLocalization={() => setLocalizationOpen(true)}
-              onOpenSessionRecovery={() => setSessionRecoveryOpen(true)}
+              onOpenOneClickOptimize={() => setOneClickOptimizeOpen(true)}
               onSwitchToToolbox={() => setActiveTab("toolbox")}
             />
           ) : (
@@ -575,7 +585,11 @@ export function Launcher({
               launchingCodex={launchingCodex}
               stoppingCodex={stoppingCodex}
               onOpenAuth={handleOpenAuth}
-              onOpenTokenConfig={() => setTokenConfigOpen(true)}
+              onOpenTokenConfig={() => {
+                setAutoRunOneClick(false);
+                setTokenConfigOpen(true);
+              }}
+              onOpenOneClickOptimize={() => setOneClickOptimizeOpen(true)}
               onInstallDesktop={() => setCodexManagerOpen(true)}
               onOpenLocalization={() => setLocalizationOpen(true)}
               onOpenSessionRecovery={() => setSessionRecoveryOpen(true)}
@@ -601,32 +615,57 @@ export function Launcher({
         open={authOpen}
         initialMode={authInitialMode}
         siteStatus={siteStatus}
-        onOpenChange={setAuthOpen}
+        onOpenChange={(nextOpen) => {
+          setAuthOpen(nextOpen);
+          if (!nextOpen) {
+            setPendingOneClickAfterLogin(false);
+          }
+        }}
         onSuccess={(nextSession) => {
           setSession(nextSession);
           showToast(
             "success",
             `欢迎回来，${nextSession.user?.displayName || "用户"}！当前余额 ${nextSession.user?.balanceFormatted || "$0.00"}`,
           );
+          if (pendingOneClickAfterLogin) {
+            setPendingOneClickAfterLogin(false);
+            setAutoRunOneClick(true);
+            setTokenConfigOpen(true);
+          }
         }}
       />
 
       <TokenConfigDialog
         open={tokenConfigOpen}
+        autoRunOneClick={autoRunOneClick}
         session={session}
         routes={siteStatus?.routes ?? []}
         currentProvider={overview?.activeProvider ?? "WBZ"}
         currentBaseUrl={overview?.activeBaseUrl ?? null}
         currentModel={overview?.activeModel ?? null}
-        onOpenChange={setTokenConfigOpen}
+        onOpenChange={(nextOpen) => {
+          setTokenConfigOpen(nextOpen);
+          if (!nextOpen) setAutoRunOneClick(false);
+        }}
         onApplied={() => {
           void refreshOverview();
         }}
         onModelSaved={() => {
           void refreshOverview();
         }}
-        onRequestLogin={() => handleOpenAuth("login")}
-        onOpenSessionRecovery={() => setSessionRecoveryOpen(true)}
+        onRequestLoginForOneClick={() => {
+          setPendingOneClickAfterLogin(true);
+          handleOpenAuth("login");
+        }}
+        onLaunchCodex={() => void handleLaunchCodex()}
+      />
+
+      <OneClickOptimizeDialog
+        open={oneClickOptimizeOpen}
+        onOpenChange={setOneClickOptimizeOpen}
+        onCompleted={() => {
+          void refreshOverview();
+        }}
       />
 
       <LocalizationDialog

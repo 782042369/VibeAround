@@ -183,10 +183,55 @@ export interface ApplyRelayConfigResult {
   configPath: string;
   backupPath: string | null;
   hiddenThreads: number;
+  recoveredThreads: number;
   remoteCompactionEnabled: boolean;
   requestCompressionEnabled: boolean;
   cleanedAuthConflict: boolean;
+  backedUpAuthJson: boolean;
   configuredModel: string | null;
+  verified: boolean;
+  verifyWarning: string | null;
+  restartedCodex: boolean;
+  codexInstalled: boolean;
+  codexRunning: boolean;
+}
+
+export interface OneClickSetupResult {
+  tokenName: string;
+  tokenGroup: string;
+  createdNewToken: boolean;
+  providerName: string;
+  baseUrl: string;
+  model: string;
+  verified: boolean;
+  verifyWarning: string | null;
+  cleanedAuthConflict: boolean;
+  backedUpAuthJson: boolean;
+  recoveredThreads: number;
+  restartedCodex: boolean;
+  codexInstalled: boolean;
+  codexRunning: boolean;
+  steps: string[];
+}
+
+export interface OneClickOptimizeResult {
+  fixedIssuesCount: number;
+  filesRemoved: number;
+  bytesFreed: number;
+  sqliteSavedBytes: number;
+  backedUpAuthJson: boolean;
+  launchOptimized: boolean;
+  steps: string[];
+}
+
+export interface SmartLaunchReport {
+  elapsedMs: number;
+  autoConfigured: boolean;
+  autoLocalized: boolean;
+  fixedIssuesCount: number;
+  bytesFreed: number;
+  sqliteSavedBytes: number;
+  steps: string[];
 }
 
 export interface LocalizationActionResult {
@@ -521,12 +566,37 @@ export function codexApplyRelayConfig(params: {
   routeUrl: string;
   providerName?: string;
   model?: string;
+  reasoningEffort?: string;
+  verbosity?: string;
   enableRemoteCompaction?: boolean;
   enableRequestCompression?: boolean;
+  skipVerify?: boolean;
+  autoRestartCodex?: boolean;
+  autoRecoverSessions?: boolean;
 }): Promise<ApplyRelayConfigResult> {
   return invoke<ApplyRelayConfigResult>("codex_apply_relay_config", {
     request: params,
   });
+}
+
+export function codexOneClickSetup(params?: {
+  group?: string;
+  model?: string;
+  routeUrl?: string;
+  manualApiKey?: string;
+  skipVerify?: boolean;
+}): Promise<OneClickSetupResult> {
+  return invoke<OneClickSetupResult>("codex_one_click_setup", {
+    request: params ?? {},
+  });
+}
+
+export function codexOneClickOptimize(): Promise<OneClickOptimizeResult> {
+  return invoke<OneClickOptimizeResult>("codex_one_click_optimize");
+}
+
+export function codexSmartLaunchDesktop(): Promise<SmartLaunchReport> {
+  return invoke<SmartLaunchReport>("codex_smart_launch_desktop");
 }
 
 export function codexSetLocalization(enable: boolean): Promise<LocalizationActionResult> {

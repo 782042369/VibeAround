@@ -1176,6 +1176,175 @@ pub async fn codex_fix_config_issues(
     })
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OneClickOptimizeResult {
+    pub fixed_issues_count: usize,
+    pub files_removed: usize,
+    pub bytes_freed: u64,
+    pub sqlite_saved_bytes: u64,
+    pub backed_up_auth_json: bool,
+    pub launch_optimized: bool,
+    pub steps: Vec<String>,
+}
+
+/// All-in-one maintenance & optimization for regular users:
+/// 1. Config doctor auto-fix (syntax, 401 conflict, remote compression, SQLite repair, hidden sessions)
+/// 2. Back up & clean stale `auth.json` if custom relay provider is active
+/// 3. Apply recommended quick-launch acceleration settings
+/// 4. Clean stale temp/log/crash/backup files and VACUUM SQLite databases
+#[tauri::command]
+pub async fn codex_one_click_optimize() -> Result<OneClickOptimizeResult, String> {
+    let mut steps: Vec<String> = Vec::new();
+
+    // 1. Run config doctor auto-fix (includes hidden sessions & SQLite repair)
+    let fix_res = codex_fix_config_issues(FixConfigIssuesRequest {
+        issue_ids: Vec::new(),
+    })
+    .await?;
+    let fixed_issues_count = fix_res.fixed_ids.len();
+    if fix_res.steps.is_empty() {
+        steps.push("配置与会话索引检查正常，无异常冲突".to_string());
+    } else {
+        steps.extend(fix_res.steps);
+    }
+
+    // 2. Clean conflicting auth.json if active provider is a custom relay with Bearer auth
+    let mut backed_up_auth_json = false;
+    if let Ok(codex_dir) = codex_tools::codex_home_dir() {
+        let cfg_text = std::fs::read_to_string(codex_dir.join("config.toml")).unwrap_or_default();
+        if cfg_text.contains("Authorization = \"Bearer ") {
+            if let Ok(true) = codex_tools::backup_and_remove_conflicting_auth_json(&codex_dir) {
+                backed_up_auth_json = true;
+                steps.push("已备份并清理旧版登录认证文件（auth.json），避免鉴权冲突".to_string());
+            }
+        }
+    }
+
+    // 3. Apply recommended quick-launch optimization settings (preserving user's auto-launch & GPU choices)
+    let mut ql = codex_tools::codex_get_quick_launch_settings();
+    ql.lite_pet_mode = true;
+    ql.disable_trace_disk_write = true;
+    ql.clean_stale_temp_on_launch = true;
+    ql.relaunch_if_running = true;
+    let launch_optimized = codex_tools::codex_save_quick_launch_settings(ql).is_ok();
+    if launch_optimized {
+        steps.push("已开启启动提速策略（精简预加载、屏蔽冗余日志写盘、防旧锁冲突）".to_string());
+    }
+
+    // 4. Safe storage cleanup + SQLite VACUUM
+    let clean_res = codex_clean_storage(CleanStorageRequest {
+        clean_temp: true,
+        clean_logs: true,
+        clean_old_backups: true,
+        vacuum_sqlite: true,
+    })
+    .await?;
+    if clean_res.files_removed > 0 || clean_res.sqlite_saved_bytes > 0 {
+        steps.extend(clean_res.steps);
+    } else {
+        steps.push("缓存与本地数据库已处于整洁状态，无需额外清理".to_string());
+    }
+
+    Ok(OneClickOptimizeResult {
+        fixed_issues_count,
+        files_removed: clean_res.files_removed,
+        bytes_freed: clean_res.bytes_freed,
+        sqlite_saved_bytes: clean_res.sqlite_saved_bytes,
+        backed_up_auth_json,
+        launch_optimized,
+        steps,
+    })
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SmartLaunchReport {
+    pub elapsed_ms: u128,
+    pub auto_configured: bool,
+    pub auto_localized: bool,
+    pub fixed_issues_count: usize,
+    pub bytes_freed: u64,
+    pub sqlite_saved_bytes: u64,
+    pub steps: Vec<String>,
+}
+
+/// Ultimate 1-click "Launch Codex":
+/// Automatically runs every missing setup/localization/optimization before launching Codex Desktop:
+/// 1. Safely stops running instance first (prevents SQLite/asar/config lock conflicts)
+/// 2. If no API key configured yet & user is logged in, runs 1-click setup (`天才程序员-pro号池-稳定` + `gpt-6.1-sol`)
+/// 3. If Chinese localization is not enabled yet, enables it automatically
+/// 4. Runs full `codex_one_click_optimize` (config doctor auto-fix, auth.json cleanup, hidden sessions recovery, quick-launch acceleration, storage cleanup + SQLite VACUUM)
+/// 5. Cleanly launches Codex Desktop with acceleration flags
+#[tauri::command]
+pub async fn codex_smart_launch_desktop() -> Result<SmartLaunchReport, String> {
+    let started = std::time::Instant::now();
+    let overview = codex_tools::codex_get_overview().await?;
+    if !overview.desktop_installed {
+        return Err("未检测到本机 Codex Desktop，请先点击「一键安装 Codex」完成安装".to_string());
+    }
+
+    let mut steps: Vec<String> = Vec::new();
+    let mut auto_configured = false;
+    let mut auto_localized = false;
+
+    // 1. Stop running instance first so config/auth/asar/SQLite optimizations apply cleanly
+    if overview.desktop_running {
+        let _ = codex_tools::codex_stop_desktop().await;
+        steps.push("已安全关闭旧实例以便应用全部优化".to_string());
+    }
+
+    // 2. Auto-configure relay endpoint + default model if not configured yet
+    if !overview.has_api_key {
+        match codex_tools::codex_one_click_setup(Some(codex_tools::OneClickSetupRequest {
+            auto_restart_codex: Some(false),
+            ..Default::default()
+        }))
+        .await
+        {
+            Ok(setup_res) => {
+                auto_configured = true;
+                steps.push(format!(
+                    "已自动完成中转配置（{} · {}）",
+                    setup_res.token_group, setup_res.model
+                ));
+            }
+            Err(err) => {
+                steps.push(format!("跳过自动配置令牌：{err}"));
+            }
+        }
+    }
+
+    // 3. Auto-enable Chinese localization if not yet enabled
+    if !overview.localization.enabled {
+        match codex_tools::codex_set_localization(true).await {
+            Ok(loc) if loc.enabled => {
+                auto_localized = true;
+                steps.push("已自动开启简体中文界面".to_string());
+            }
+            Ok(_) | Err(_) => {}
+        }
+    }
+
+    // 4. Run all-in-one optimization (doctor fix + auth.json cleanup + hidden sessions + launch accel + storage/VACUUM)
+    let opt = codex_one_click_optimize().await?;
+    steps.extend(opt.steps);
+
+    // 5. Launch Codex Desktop cleanly with optimized flags
+    let launch_rep = codex_tools::codex_quick_launch_desktop(Some(false)).await?;
+    steps.extend(launch_rep.steps);
+
+    Ok(SmartLaunchReport {
+        elapsed_ms: started.elapsed().as_millis(),
+        auto_configured,
+        auto_localized,
+        fixed_issues_count: opt.fixed_issues_count + usize::from(opt.backed_up_auth_json),
+        bytes_freed: opt.bytes_freed + launch_rep.cleaned_bytes,
+        sqlite_saved_bytes: opt.sqlite_saved_bytes,
+        steps,
+    })
+}
+
 // ---------------------------------------------------------------------------
 // 4. MCP & Skills Visual Manager
 // ---------------------------------------------------------------------------

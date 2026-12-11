@@ -164,6 +164,10 @@ pub struct InstallProgressPayload {
     file_path: Option<String>,
 }
 
+pub const DEFAULT_RECOMMENDED_ROUTE: &str = "https://cdn-ai.939593.xyz";
+pub const DEFAULT_CODEX_MODEL: &str = "gpt-6.1-sol";
+pub const DEFAULT_PROVIDER_NAME: &str = "WBZ";
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ApplyRelayConfigRequest {
@@ -173,8 +177,13 @@ pub struct ApplyRelayConfigRequest {
     pub route_url: String,
     pub provider_name: Option<String>,
     pub model: Option<String>,
+    pub reasoning_effort: Option<String>,
+    pub verbosity: Option<String>,
     pub enable_remote_compaction: Option<bool>,
     pub enable_request_compression: Option<bool>,
+    pub skip_verify: Option<bool>,
+    pub auto_restart_codex: Option<bool>,
+    pub auto_recover_sessions: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -185,10 +194,48 @@ pub struct ApplyRelayConfigResult {
     pub config_path: String,
     pub backup_path: Option<String>,
     pub hidden_threads: usize,
+    pub recovered_threads: usize,
     pub remote_compaction_enabled: bool,
     pub request_compression_enabled: bool,
     pub cleaned_auth_conflict: bool,
+    pub backed_up_auth_json: bool,
     pub configured_model: Option<String>,
+    pub verified: bool,
+    pub verify_warning: Option<String>,
+    pub restarted_codex: bool,
+    pub codex_installed: bool,
+    pub codex_running: bool,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OneClickSetupRequest {
+    pub group: Option<String>,
+    pub model: Option<String>,
+    pub route_url: Option<String>,
+    pub manual_api_key: Option<String>,
+    pub skip_verify: Option<bool>,
+    pub auto_restart_codex: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OneClickSetupResult {
+    pub token_name: String,
+    pub token_group: String,
+    pub created_new_token: bool,
+    pub provider_name: String,
+    pub base_url: String,
+    pub model: String,
+    pub verified: bool,
+    pub verify_warning: Option<String>,
+    pub cleaned_auth_conflict: bool,
+    pub backed_up_auth_json: bool,
+    pub recovered_threads: usize,
+    pub restarted_codex: bool,
+    pub codex_installed: bool,
+    pub codex_running: bool,
+    pub steps: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1778,6 +1825,94 @@ pub async fn codex_stop_desktop() -> Result<String, String> {
     Ok("已请求关闭 Codex Desktop".to_string())
 }
 
+struct VerifyRelayOutcome {
+    verified: bool,
+    warning: Option<String>,
+}
+
+async fn verify_relay_key_and_model(
+    base_url: &str,
+    api_key: &str,
+    target_model: &str,
+) -> Result<VerifyRelayOutcome, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .user_agent(format!("ZhixingAi/{}", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|e| format!("初始化网络校验客户端失败: {e}"))?;
+
+    let models_url = format!("{}/models", base_url.trim_end_matches('/'));
+    let resp = client
+        .get(&models_url)
+        .header(reqwest::header::AUTHORIZATION, format!("Bearer {api_key}"))
+        .send()
+        .await
+        .map_err(|e| format!("无法连接到中转站（{base_url}）：{e}。请检查网络或切换线路。"))?;
+
+    let status = resp.status();
+    if status.as_u16() == 401 || status.as_u16() == 403 {
+        return Err(
+            "令牌验证失败（401/403）：该 Key 在当前中转站无效、已停用或不属于该站点。如果是其他中转站的 Key，请在「高级选项」中修改接口地址。"
+                .to_string(),
+        );
+    }
+    if status.as_u16() == 404 {
+        return Ok(VerifyRelayOutcome {
+            verified: false,
+            warning: Some("当前地址未提供 /models 检测接口，已直接写入配置".to_string()),
+        });
+    }
+    if !status.is_success() {
+        return Err(format!(
+            "中转站响应异常（HTTP {}），请稍后重试或切换线路",
+            status.as_u16()
+        ));
+    }
+
+    let body: Value = resp.json().await.unwrap_or(Value::Null);
+    let mut model_ids: Vec<String> = Vec::new();
+    if let Some(arr) = body.get("data").and_then(Value::as_array) {
+        for item in arr {
+            if let Some(id) = item.get("id").and_then(Value::as_str) {
+                model_ids.push(id.to_string());
+            }
+        }
+    }
+
+    if !model_ids.is_empty() && !model_ids.iter().any(|m| m == target_model) {
+        return Ok(VerifyRelayOutcome {
+            verified: true,
+            warning: Some(format!(
+                "Key 验证通过，但当前分组模型目录未列出 {}（可正常使用或在高级选项切换模型）",
+                target_model
+            )),
+        });
+    }
+
+    Ok(VerifyRelayOutcome {
+        verified: true,
+        warning: None,
+    })
+}
+
+/// Backs up and removes `<codex_dir>/auth.json` when configuring a custom relay provider so
+/// stale ChatGPT OAuth tokens or old `OPENAI_API_KEY` entries never override the relay key.
+pub(crate) fn backup_and_remove_conflicting_auth_json(codex_dir: &Path) -> Result<bool> {
+    let auth_path = codex_dir.join("auth.json");
+    if !auth_path.is_file() {
+        return Ok(false);
+    }
+    let backup_dir = codex_dir.join("backups");
+    std::fs::create_dir_all(&backup_dir).context("创建认证备份目录失败")?;
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let backup_target = backup_dir.join(format!("auth.json.relay-sync.{stamp}.bak"));
+    std::fs::copy(&auth_path, &backup_target)
+        .with_context(|| format!("备份旧认证文件 {} 失败", auth_path.display()))?;
+    std::fs::remove_file(&auth_path)
+        .with_context(|| format!("移除旧认证文件 {} 失败", auth_path.display()))?;
+    Ok(true)
+}
+
 #[tauri::command]
 pub async fn codex_apply_relay_config(
     request: ApplyRelayConfigRequest,
@@ -1799,12 +1934,12 @@ pub async fn codex_apply_relay_config(
 
     let route_raw = request.route_url.trim().trim_end_matches('/');
     let route_base = if route_raw.is_empty() {
-        "https://cdn-ai.939593.xyz"
+        DEFAULT_RECOMMENDED_ROUTE
     } else {
         route_raw
     };
     if !route_base.starts_with("http://") && !route_base.starts_with("https://") {
-        return Err("无效的中转站线路地址".to_string());
+        return Err("无效的中转站线路地址（需以 https:// 或 http:// 开头）".to_string());
     }
     let base_url = if route_base.ends_with("/v1") {
         route_base.to_string()
@@ -1817,8 +1952,24 @@ pub async fn codex_apply_relay_config(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or("WBZ")
+        .unwrap_or(DEFAULT_PROVIDER_NAME)
         .to_string();
+
+    let requested_model = request
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let verify_target_model = requested_model.unwrap_or(DEFAULT_CODEX_MODEL);
+
+    let verify_outcome = if request.skip_verify.unwrap_or(false) {
+        VerifyRelayOutcome {
+            verified: false,
+            warning: None,
+        }
+    } else {
+        verify_relay_key_and_model(&base_url, &api_key, verify_target_model).await?
+    };
 
     let enable_remote_compaction = request.enable_remote_compaction.unwrap_or(true);
     let enable_request_compression = request.enable_request_compression.unwrap_or(true);
@@ -1835,7 +1986,9 @@ pub async fn codex_apply_relay_config(
         &provider_name,
         &base_url,
         &api_key,
-        request.model.as_deref(),
+        requested_model,
+        request.reasoning_effort.as_deref(),
+        request.verbosity.as_deref(),
         enable_remote_compaction,
         enable_request_compression,
     )
@@ -1844,7 +1997,41 @@ pub async fn codex_apply_relay_config(
     std::fs::write(&config_path, applied.content)
         .map_err(|e| format!("写入 config.toml 失败: {e}"))?;
 
-    let session_scan = scan_codex_sessions_sync(&provider_name);
+    let backed_up_auth_json = backup_and_remove_conflicting_auth_json(&codex_dir)
+        .map_err(|e| e.to_string())?;
+
+    let mut session_scan = scan_codex_sessions_sync(&provider_name);
+    let mut recovered_threads = 0usize;
+    if request.auto_recover_sessions.unwrap_or(true) && session_scan.hidden_threads > 0 {
+        if let Ok(rec) = codex_recover_sessions(RecoverSessionsRequest {
+            target_provider: Some(provider_name.clone()),
+            sync_jsonl: Some(true),
+            close_codex_first: Some(false),
+        })
+        .await
+        {
+            recovered_threads = rec.sqlite_rows_updated.max(rec.jsonl_files_updated);
+            session_scan = scan_codex_sessions_sync(&provider_name);
+        }
+    }
+
+    let desktop_scan = desktop_detection::scan_desktop_apps().await;
+    let codex_entry = desktop_scan
+        .apps
+        .get("codex-desktop")
+        .filter(|a| a.installed);
+    let codex_installed = codex_entry.is_some();
+    let desktop_path = codex_entry
+        .and_then(|a| a.entry.as_ref())
+        .map(|e| e.path.clone());
+    let was_running = codex_installed && is_codex_desktop_running(desktop_path.as_deref());
+
+    let mut restarted_codex = false;
+    if request.auto_restart_codex.unwrap_or(true) && was_running {
+        if codex_quick_launch_desktop(Some(true)).await.is_ok() {
+            restarted_codex = true;
+        }
+    }
 
     Ok(ApplyRelayConfigResult {
         provider_name,
@@ -1852,10 +2039,141 @@ pub async fn codex_apply_relay_config(
         config_path: config_path.to_string_lossy().to_string(),
         backup_path: backup_path.map(|p| p.to_string_lossy().to_string()),
         hidden_threads: session_scan.hidden_threads,
+        recovered_threads,
         remote_compaction_enabled: enable_remote_compaction,
         request_compression_enabled: enable_request_compression,
-        cleaned_auth_conflict: applied.cleaned_auth_conflict,
+        cleaned_auth_conflict: applied.cleaned_auth_conflict || backed_up_auth_json,
+        backed_up_auth_json,
         configured_model: applied.configured_model,
+        verified: verify_outcome.verified,
+        verify_warning: verify_outcome.warning,
+        restarted_codex,
+        codex_installed,
+        codex_running: was_running || restarted_codex,
+    })
+}
+
+/// Zero-friction 1-click setup for beginners:
+/// 1. Reuses or auto-creates an unlimited token in `天才程序员-pro号池-稳定`
+/// 2. Live-verifies key connectivity & model availability
+/// 3. Writes `config.toml` (`gpt-6.1-sol`, CDN route, remote compaction v2, request compression)
+/// 4. Strips conflicting auth fields & backs up/removes stale `auth.json`
+/// 5. Auto-recovers hidden sessions & cleanly restarts Codex Desktop if running
+#[tauri::command]
+pub async fn codex_one_click_setup(
+    request: Option<OneClickSetupRequest>,
+) -> Result<OneClickSetupResult, String> {
+    let req = request.unwrap_or_default();
+    let target_group = req
+        .group
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(relay::DEFAULT_CODEX_GROUP)
+        .to_string();
+    let target_model = req
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DEFAULT_CODEX_MODEL)
+        .to_string();
+    let target_route = req
+        .route_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DEFAULT_RECOMMENDED_ROUTE)
+        .to_string();
+
+    let mut steps: Vec<String> = Vec::new();
+    let (token_name, token_group, created_new_token, api_key) = if let Some(manual) = req
+        .manual_api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        steps.push("使用你提供的自定义 API 令牌".to_string());
+        (
+            "手动令牌".to_string(),
+            "自定义".to_string(),
+            false,
+            relay::ensure_sk_prefix(manual),
+        )
+    } else {
+        let (tok, full_key, created) =
+            relay::ensure_group_token(&target_group, relay::DEFAULT_CODEX_TOKEN_NAME)
+                .await
+                .map_err(|e| e.to_string())?;
+        if created {
+            steps.push(format!(
+                "已自动创建专属令牌「{}」（分组：{}）",
+                tok.name, tok.group
+            ));
+        } else {
+            steps.push(format!(
+                "已自动绑定专属令牌「{}」（分组：{}）",
+                tok.name, tok.group
+            ));
+        }
+        (tok.name, tok.group, created, full_key)
+    };
+
+    let applied = codex_apply_relay_config(ApplyRelayConfigRequest {
+        token_id: None,
+        fallback_key: None,
+        manual_api_key: Some(api_key),
+        route_url: target_route,
+        provider_name: Some(DEFAULT_PROVIDER_NAME.to_string()),
+        model: Some(target_model.clone()),
+        reasoning_effort: Some("high".to_string()),
+        verbosity: Some("low".to_string()),
+        enable_remote_compaction: Some(true),
+        enable_request_compression: Some(true),
+        skip_verify: req.skip_verify,
+        auto_restart_codex: Some(req.auto_restart_codex.unwrap_or(true)),
+        auto_recover_sessions: Some(true),
+    })
+    .await?;
+
+    if applied.verified {
+        steps.push("实时连通性验证通过，令牌与加速线路均可正常访问".to_string());
+    }
+    steps.push(format!(
+        "已写入默认模型 {} 并自动开启远程压缩与防冲突优化",
+        applied.configured_model.as_deref().unwrap_or(&target_model)
+    ));
+    if applied.backed_up_auth_json {
+        steps.push("已备份并清理旧版登录认证文件（auth.json），避免覆盖新令牌".to_string());
+    }
+    if applied.recovered_threads > 0 {
+        steps.push(format!(
+            "已自动找回 {} 条历史会话记录",
+            applied.recovered_threads
+        ));
+    }
+    if applied.restarted_codex {
+        steps.push("已自动重启 Codex Desktop，新配置已立即生效".to_string());
+    } else if applied.codex_installed {
+        steps.push("配置已就绪，点击「立即启动 Codex」即可直接使用".to_string());
+    }
+
+    Ok(OneClickSetupResult {
+        token_name,
+        token_group,
+        created_new_token,
+        provider_name: applied.provider_name,
+        base_url: applied.base_url,
+        model: applied.configured_model.unwrap_or(target_model),
+        verified: applied.verified,
+        verify_warning: applied.verify_warning,
+        cleaned_auth_conflict: applied.cleaned_auth_conflict,
+        backed_up_auth_json: applied.backed_up_auth_json,
+        recovered_threads: applied.recovered_threads,
+        restarted_codex: applied.restarted_codex,
+        codex_installed: applied.codex_installed,
+        codex_running: applied.codex_running,
+        steps,
     })
 }
 
@@ -1871,6 +2189,8 @@ fn apply_relay_toml(
     base_url: &str,
     api_key: &str,
     model: Option<&str>,
+    reasoning_effort: Option<&str>,
+    verbosity: Option<&str>,
     enable_remote_compaction: bool,
     enable_request_compression: bool,
 ) -> Result<AppliedRelayToml> {
@@ -1882,10 +2202,50 @@ fn apply_relay_toml(
             .context("现有 config.toml 语法无法解析")?
     };
 
+    let mut cleaned_auth_conflict = false;
+    if let Some((removed_key, _)) = doc.as_table_mut().remove_entry("preferred_auth_method") {
+        cleaned_auth_conflict = true;
+        if let Some(prefix) = removed_key.leaf_decor().prefix().and_then(|s| s.as_str()) {
+            if prefix.contains('#') {
+                let existing_prefix = doc
+                    .as_table()
+                    .decor()
+                    .prefix()
+                    .and_then(|s| s.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                doc.as_table_mut()
+                    .decor_mut()
+                    .set_prefix(format!("{existing_prefix}{prefix}"));
+            }
+        }
+    }
+
     doc["model_provider"] = toml_edit::value(provider_name);
     if let Some(m) = model.map(str::trim).filter(|s| !s.is_empty()) {
         doc["model"] = toml_edit::value(m);
+    } else if doc
+        .get("model")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .is_none()
+    {
+        doc["model"] = toml_edit::value(DEFAULT_CODEX_MODEL);
     }
+
+    if let Some(effort) = reasoning_effort.map(str::trim).filter(|s| !s.is_empty()) {
+        doc["model_reasoning_effort"] = toml_edit::value(effort);
+    } else if doc.get("model_reasoning_effort").is_none() {
+        doc["model_reasoning_effort"] = toml_edit::value("high");
+    }
+
+    if let Some(verb) = verbosity.map(str::trim).filter(|s| !s.is_empty()) {
+        doc["model_verbosity"] = toml_edit::value(verb);
+    } else if doc.get("model_verbosity").is_none() {
+        doc["model_verbosity"] = toml_edit::value("low");
+    }
+
     let configured_model = doc
         .get("model")
         .and_then(|v| v.as_str())
@@ -1912,8 +2272,17 @@ fn apply_relay_toml(
     provider_table["base_url"] = toml_edit::value(base_url);
     provider_table["wire_api"] = toml_edit::value("responses");
 
-    // Avoid 401 conflict when using custom Authorization header with a relay API key.
-    let cleaned_auth_conflict = provider_table.remove("requires_openai_auth").is_some();
+    // Remove all auth fields that can override or clash with custom Authorization Bearer headers.
+    for key in [
+        "requires_openai_auth",
+        "env_key",
+        "experimental_bearer_token",
+        "bearer_token_env_var",
+    ] {
+        if provider_table.remove(key).is_some() {
+            cleaned_auth_conflict = true;
+        }
+    }
 
     if !provider_table.contains_key("http_headers") {
         provider_table["http_headers"] = toml_edit::Item::Table(toml_edit::Table::new());
@@ -2789,26 +3158,50 @@ mod tests {
 
     #[test]
     fn apply_relay_toml_preserves_comments_and_writes_provider_with_remote_compaction() {
-        let initial = "# user comment\nmodel = \"gpt-5\"\n\n[model_providers.WBZ]\nrequires_openai_auth = true\n";
+        let initial = "# user comment\npreferred_auth_method = \"chatgpt\"\n\n[model_providers.WBZ]\nrequires_openai_auth = true\nenv_key = \"OPENAI_API_KEY\"\n";
         let applied = apply_relay_toml(
             initial,
             "WBZ",
             "https://cdn-ai.939593.xyz/v1",
             "sk-test1234567890",
             None,
+            None,
+            None,
             true,
             true,
         )
         .unwrap();
         assert!(applied.cleaned_auth_conflict);
-        assert_eq!(applied.configured_model.as_deref(), Some("gpt-5"));
+        assert_eq!(applied.configured_model.as_deref(), Some("gpt-6.1-sol"));
         assert!(applied.content.contains("# user comment"));
         assert!(applied.content.contains("model_provider = \"WBZ\""));
+        assert!(applied.content.contains("model = \"gpt-6.1-sol\""));
+        assert!(applied.content.contains("model_reasoning_effort = \"high\""));
+        assert!(applied.content.contains("model_verbosity = \"low\""));
         assert!(applied.content.contains("base_url = \"https://cdn-ai.939593.xyz/v1\""));
         assert!(applied.content.contains("Authorization = \"Bearer sk-test1234567890\""));
         assert!(!applied.content.contains("requires_openai_auth"));
+        assert!(!applied.content.contains("env_key"));
+        assert!(!applied.content.contains("preferred_auth_method"));
         assert!(applied.content.contains("remote_compaction = \"v2\""));
         assert!(applied.content.contains("enable_request_compression = true"));
+    }
+
+    #[test]
+    fn backup_and_remove_conflicting_auth_json_moves_file_to_backups() {
+        let dir = std::env::temp_dir().join(format!("vibewbz-auth-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let auth_path = dir.join("auth.json");
+        std::fs::write(&auth_path, "{\"auth_mode\":\"chatgpt\"}").unwrap();
+
+        let removed = backup_and_remove_conflicting_auth_json(&dir).unwrap();
+        assert!(removed);
+        assert!(!auth_path.exists());
+        assert!(dir.join("backups").is_dir());
+
+        let removed_again = backup_and_remove_conflicting_auth_json(&dir).unwrap();
+        assert!(!removed_again);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
