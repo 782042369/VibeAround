@@ -1294,24 +1294,23 @@ pub async fn codex_smart_launch_desktop() -> Result<SmartLaunchReport, String> {
         steps.push("已安全关闭旧实例以便应用全部优化".to_string());
     }
 
-    // 2. Auto-configure relay endpoint + default model if not configured yet
-    if !overview.has_api_key {
-        match codex_tools::codex_one_click_setup(Some(codex_tools::OneClickSetupRequest {
-            auto_restart_codex: Some(false),
-            ..Default::default()
-        }))
-        .await
-        {
-            Ok(setup_res) => {
-                auto_configured = true;
-                steps.push(format!(
-                    "已自动完成中转配置（{} · {}）",
-                    setup_res.token_group, setup_res.model
-                ));
-            }
-            Err(err) => {
-                steps.push(format!("跳过自动配置令牌：{err}"));
-            }
+    // 2. Always sync relay endpoint + pro-group token/key + default model (`gpt-6.1-sol`) when logged in.
+    // Reuses an existing active token in `天才程序员-pro号池-稳定` or creates one automatically, overwriting stale/broken keys.
+    match codex_tools::codex_one_click_setup(Some(codex_tools::OneClickSetupRequest {
+        auto_restart_codex: Some(false),
+        ..Default::default()
+    }))
+    .await
+    {
+        Ok(setup_res) => {
+            auto_configured = true;
+            steps.push(format!(
+                "已同步中转站、令牌与默认模型（{} · {}）",
+                setup_res.token_group, setup_res.model
+            ));
+        }
+        Err(err) => {
+            steps.push(format!("跳过自动同步中转站令牌：{err}"));
         }
     }
 

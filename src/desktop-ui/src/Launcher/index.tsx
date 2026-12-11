@@ -276,7 +276,7 @@ export function Launcher({
     try {
       const rep = await codexSmartLaunchDesktop();
       const badges: string[] = [];
-      if (rep.autoConfigured) badges.push("自动配置");
+      if (rep.autoConfigured) badges.push("中转/令牌/模型已同步");
       if (rep.autoLocalized) badges.push("中文汉化");
       if (rep.fixedIssuesCount > 0) badges.push(`修复 ${rep.fixedIssuesCount} 项`);
       const savedBytes = rep.bytesFreed + rep.sqliteSavedBytes;
