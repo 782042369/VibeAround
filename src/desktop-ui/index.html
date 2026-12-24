@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,43 +7,144 @@
     <link rel="icon" type="image/svg+xml" href="/brand/vibewbz-mark.svg" />
     <style>
       #splash {
-        position: fixed; inset: 0; z-index: 9999;
-        display: flex; flex-direction: column;
-        align-items: center; justify-content: center;
-        background: #ffffff;
-        font-family: 'SF Mono','Cascadia Code','Fira Code','JetBrains Mono',monospace;
-        transition: opacity 0.4s ease-out;
-      }
-      #splash.hidden { opacity: 0; pointer-events: none; }
-      #splash pre {
-        font-size: 10px; line-height: 1.1; letter-spacing: 0;
-        color: oklch(0.55 0.18 180);
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background:
+          radial-gradient(640px 420px at 50% 42%, rgba(20, 69, 48, 0.06), transparent 70%),
+          linear-gradient(180deg, #fafcfb 0%, #f4f7f5 100%);
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Display", "Segoe UI", sans-serif;
+        transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1), transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
         user-select: none;
+        overflow: hidden;
+      }
+      #splash.hidden {
+        opacity: 0;
+        transform: scale(1.02);
+        pointer-events: none;
+      }
+      #splash .brand-stage {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #splash .brand-halo {
+        position: absolute;
+        width: 112px;
+        height: 112px;
+        border-radius: 32px;
+        background: radial-gradient(circle, rgba(20, 69, 48, 0.16) 0%, rgba(34, 133, 88, 0.04) 55%, transparent 72%);
+        animation: zx-halo 2.2s ease-in-out infinite;
+      }
+      #splash .brand-badge {
+        position: relative;
+        width: 78px;
+        height: 78px;
+        border-radius: 22px;
+        background: #f8fbf9;
+        border: 1.5px solid #d5e2db;
+        box-shadow:
+          0 12px 30px -10px rgba(15, 43, 30, 0.16),
+          0 2px 6px rgba(15, 43, 30, 0.06),
+          inset 0 1px 0 rgba(255, 255, 255, 0.9);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        animation: zx-badge-in 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      #splash .brand-svg {
+        width: 58px;
+        height: 58px;
+        display: block;
+      }
+      #splash .z-top {
+        animation: zx-z-top 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+      }
+      #splash .z-bottom {
+        animation: zx-z-bottom 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+      }
+      #splash .brand-title {
+        margin-top: 22px;
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        color: #0f172a;
+        animation: zx-fade-up 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
+      }
+      #splash .brand-title span {
+        color: #144530;
+        margin-left: 2px;
       }
       #splash .tagline {
-        margin-top: 24px; font-size: 12px; color: #999;
-        letter-spacing: 4px; text-transform: uppercase;
+        margin-top: 7px;
+        font-size: 12.5px;
+        letter-spacing: 0.14em;
+        color: #64748b;
+        animation: zx-fade-up 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both;
       }
-      #splash .spinner {
-        margin-top: 32px; width: 20px; height: 20px;
-        border: 2px solid #e0e0e0; border-top-color: oklch(0.55 0.18 180);
-        border-radius: 50%; animation: spin 0.8s linear infinite;
+      #splash .progress-track {
+        margin-top: 28px;
+        width: 132px;
+        height: 3px;
+        border-radius: 999px;
+        background: rgba(20, 69, 48, 0.1);
+        overflow: hidden;
+        animation: zx-fade-up 0.45s ease-out 0.3s both;
       }
-      @keyframes spin { to { transform: rotate(360deg); } }
+      #splash .progress-bar {
+        width: 46%;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #144530 0%, #248a5b 60%, #144530 100%);
+        animation: zx-slide 1.15s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+      }
+      @keyframes zx-badge-in {
+        from { opacity: 0; transform: scale(0.86) translateY(8px); }
+        to { opacity: 1; transform: scale(1) translateY(0); }
+      }
+      @keyframes zx-z-top {
+        from { opacity: 0; transform: translate(-6px, -4px); }
+        to { opacity: 1; transform: translate(0, 0); }
+      }
+      @keyframes zx-z-bottom {
+        from { opacity: 0; transform: translate(6px, 4px); }
+        to { opacity: 1; transform: translate(0, 0); }
+      }
+      @keyframes zx-fade-up {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes zx-halo {
+        0%, 100% { transform: scale(0.95); opacity: 0.7; }
+        50% { transform: scale(1.08); opacity: 1; }
+      }
+      @keyframes zx-slide {
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(240%); }
+      }
     </style>
   </head>
   <body>
     <div id="splash">
-      <pre>  **      ** ** ******   ******** **       ** ******   ********
-/**     /**/**/*////** /**///// /**      /**/*////** //////**
-/**     /**/**/*   /** /**      /**   *  /**/*   /**      **
-//**    ** /**/******  /******* /**  *** /**/******      **
- //**  **  /**/*//// **/**////  /** **/**/**/*//// **   **
-  //****   /**/*    /**/**      /**** //****/*    /**  **
-   //**    /**/******* /********/**/   ///**/*******  ********
-    //     // ///////  //////// //       // ///////  ////////  </pre>
-      <div class="tagline">一键配置和启动 Claude / Codex</div>
-      <div class="spinner"></div>
+      <div class="brand-stage">
+        <div class="brand-halo"></div>
+        <div class="brand-badge">
+          <svg class="brand-svg" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+            <path class="z-top" d="M22 21 H78 V32 L61.3 47 H45.3 L62 32 H22 Z" fill="#144530" />
+            <path class="z-bottom" d="M78 79 H22 V68 L38.7 53 H54.7 L38 68 H78 Z" fill="#144530" />
+          </svg>
+        </div>
+      </div>
+      <div class="brand-title">知行<span>Ai</span></div>
+      <div class="tagline">Codex 桌面端一站式助手</div>
+      <div class="progress-track">
+        <div class="progress-bar"></div>
+      </div>
     </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

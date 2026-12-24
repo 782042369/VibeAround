@@ -12,13 +12,13 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>
 );
 
-// Fade out the static HTML splash after 1s minimum
+// Fade out the static HTML splash after 800ms minimum so the split-Z intro completes smoothly
 const splash = document.getElementById("splash");
 if (splash) {
   const elapsed = performance.now();
-  const remaining = Math.max(0, 1000 - elapsed);
+  const remaining = Math.max(0, 800 - elapsed);
   setTimeout(() => {
     splash.classList.add("hidden");
-    setTimeout(() => splash.remove(), 400);
+    setTimeout(() => splash.remove(), 380);
   }, remaining);
 }
