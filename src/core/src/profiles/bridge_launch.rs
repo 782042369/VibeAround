@@ -789,7 +789,7 @@ mod tests {
             api_type.to_string(),
             ApiTypeOverrides {
                 endpoint_id: None,
-                base_url: Some("http://ai.939593.xyz".to_string()),
+                base_url: Some("https://ai.doysin.com".to_string()),
                 model: Some(model.to_string()),
                 reasoning_effort: None,
                 ..Default::default()

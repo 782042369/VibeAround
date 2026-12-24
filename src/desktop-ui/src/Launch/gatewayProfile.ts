@@ -1,13 +1,13 @@
 import type { CatalogEntry, ProfileDraft } from "./types";
 
 export const GATEWAY_PROFILE_LABEL = "VibeWbzGateway";
-export const GATEWAY_BASE_URL = "https://ai.939593.xyz";
+export const GATEWAY_BASE_URL = "https://ai.doysin.com";
 
 export type GatewayProfileMode = "claude" | "codex";
 
 const GATEWAY_MODELS = {
   anthropic: "claude-sonnet-4-5",
-  "openai-responses": "gpt-5.5",
+  "openai-responses": "gpt-6.3-astra",
 } as const;
 
 export function gatewayProvider(): CatalogEntry {

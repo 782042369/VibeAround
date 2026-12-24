@@ -132,7 +132,7 @@ export const zhCNLaunch: Record<string, string> = {
   "Gateway key": "中转站 key",
   "Gateway key is required": "请填写中转站 key",
   "You can keep the default address or change it.":
-    "默认使用 http://ai.939593.xyz，也可以改成你自己的地址。",
+    "默认使用 https://ai.doysin.com，也可以改成你自己的地址。",
   "How to get a gateway key": "如何获取 key 和充值",
   "Open the official site to register, then top up after registration. Refresh the page after top-up and it can be used normally. If you have questions, ask in the group.":
     "官网注册后，到充值页面充值；充值完刷新页面即可正常使用，有问题群里直接喊。",

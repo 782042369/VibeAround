@@ -70,8 +70,8 @@ export function AuthDialog({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const emailVerificationRequired = siteStatus?.emailVerification ?? true;
-  const siteName = siteStatus?.systemName || "歪歪中转站";
+  const emailVerificationRequired = siteStatus?.emailVerification ?? false;
+  const siteName = siteStatus?.systemName || "知行Ai 中转站";
   const baseUrl = siteStatus?.baseUrl || RELAY_BASE_URL;
 
   useEffect(() => {
@@ -379,7 +379,7 @@ export function AuthDialog({
 
               <div className="space-y-1.5">
                 <label className="text-[12px] font-medium text-[#334155]">
-                  电子邮箱
+                  {emailVerificationRequired ? "电子邮箱" : "电子邮箱（选填）"}
                 </label>
                 <div className="flex gap-2">
                   <Input
@@ -387,7 +387,7 @@ export function AuthDialog({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@company.com"
-                    required
+                    required={emailVerificationRequired}
                     className="h-9 flex-1 border-[#dbe2ec] bg-white text-[13px]"
                   />
                   {emailVerificationRequired && (

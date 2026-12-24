@@ -853,7 +853,7 @@ mod tests {
         );
         assert_eq!(
             env_value(&rendered.env, "ANTHROPIC_BASE_URL"),
-            Some("http://ai.939593.xyz")
+            Some("https://ai.doysin.com")
         );
         assert_eq!(
             env_value(&rendered.env, "ANTHROPIC_MODEL"),
@@ -961,7 +961,7 @@ mod tests {
             .command_args
             .iter()
             .any(|arg| arg
-                == "model_providers.VibeWbzGatewayTest.base_url='http://ai.939593.xyz/v1'"));
+                == "model_providers.VibeWbzGatewayTest.base_url='https://ai.doysin.com/v1'"));
         assert!(rendered
             .command_args
             .iter()
@@ -1032,7 +1032,7 @@ mod tests {
             .command_args
             .iter()
             .any(|arg| arg
-                == "model_providers.VibeWbzGatewayTest.base_url='http://ai.939593.xyz/v1'"));
+                == "model_providers.VibeWbzGatewayTest.base_url='https://ai.doysin.com/v1'"));
         assert!(rendered.config_env.is_none());
     }
 
@@ -1043,7 +1043,7 @@ mod tests {
             .overrides
             .get_mut("openai-responses")
             .expect("openai responses overrides")
-            .base_url = Some("http://ai.939593.xyz/v1/".to_string());
+            .base_url = Some("https://ai.doysin.com/v1/".to_string());
         let provider = catalog::custom();
 
         let rendered =
@@ -1053,7 +1053,7 @@ mod tests {
             .command_args
             .iter()
             .any(|arg| arg
-                == "model_providers.VibeWbzGatewayTest.base_url='http://ai.939593.xyz/v1'"));
+                == "model_providers.VibeWbzGatewayTest.base_url='https://ai.doysin.com/v1'"));
     }
 
     fn gateway_profile(api_type: &str, model: &str) -> ProfileDef {
@@ -1065,7 +1065,7 @@ mod tests {
             api_type.to_string(),
             ApiTypeOverrides {
                 endpoint_id: None,
-                base_url: Some("http://ai.939593.xyz".to_string()),
+                base_url: Some("https://ai.doysin.com".to_string()),
                 model: Some(model.to_string()),
                 reasoning_effort: None,
                 ..Default::default()

@@ -5,6 +5,11 @@ import { ExternalLink, Eye, EyeOff, KeyRound, Loader2, RefreshCw } from "lucide-
 import { Button } from "@/components/ui/button";
 import { openExternalUrl } from "@/lib/api";
 import {
+  GATEWAY_TOKEN_URL,
+  GATEWAY_TOPUP_URL,
+  RELAY_BASE_URL as GATEWAY_HOME_URL,
+} from "@/lib/guides";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -24,10 +29,6 @@ import type {
   ProfileDef,
   ProfileDraft,
 } from "./types";
-
-const GATEWAY_HOME_URL = "https://ai.939593.xyz";
-const GATEWAY_TOPUP_URL = "https://ai.939593.xyz/console/topup";
-const GATEWAY_TOKEN_URL = "https://ai.939593.xyz/console/token";
 
 export type ProfileFormSubmit =
   | { type: "create"; draft: ProfileDraft }
@@ -63,7 +64,7 @@ export function ProfileFormDialog({
   );
   const [gatewayKey, setGatewayKey] = useState(initial?.credentials.api_key ?? "");
   const [gptModel, setGptModel] = useState(
-    initial?.overrides["openai-responses"]?.model ?? "gpt-5.5",
+    initial?.overrides["openai-responses"]?.model ?? "gpt-6.3-astra",
   );
   const [claudeHaikuModel, setClaudeHaikuModel] = useState(
     initial?.overrides.anthropic?.claude_default_haiku_model ?? "",
@@ -405,7 +406,7 @@ function GatewayKeyForm({
               <ModelInput
                 label={t("GPT 默认模型")}
                 value={gptModel}
-                placeholder="gpt-5.5"
+                placeholder="gpt-6.3-astra"
                 onChange={onGptModel}
               />
             </AgentModelSection>

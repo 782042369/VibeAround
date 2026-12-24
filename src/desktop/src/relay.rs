@@ -22,8 +22,7 @@ fn refresh_mutex() -> &'static tokio::sync::Mutex<()> {
     REFRESH_LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
 }
 
-pub const DEFAULT_RELAY_BASE_URL: &str = "https://ai.939593.xyz";
-pub const DEFAULT_CDN_RELAY_URL: &str = "https://cdn-ai.939593.xyz";
+pub const DEFAULT_RELAY_BASE_URL: &str = "https://ai.doysin.com";
 const DEFAULT_QUOTA_PER_UNIT: f64 = 500_000.0;
 const NEW_API_USER_HEADER: &str = "New-Api-User";
 
@@ -225,10 +224,25 @@ fn session_file_path() -> Result<PathBuf> {
     Ok(home.join(".vibewbz").join("relay-session.json"))
 }
 
+/// Returns whether a stored relay base URL matches the active default relay endpoint.
+pub fn is_current_relay_base_url(base_url: &str) -> bool {
+    normalize_base_url(Some(base_url)).eq_ignore_ascii_case(DEFAULT_RELAY_BASE_URL)
+}
+
 fn load_stored_session() -> Option<StoredRelaySession> {
     let path = session_file_path().ok()?;
     let content = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str(&content).ok()
+    let session: StoredRelaySession = serde_json::from_str(&content).ok()?;
+    if !is_current_relay_base_url(&session.base_url) {
+        tracing::info!(
+            old_base_url = %session.base_url,
+            new_base_url = DEFAULT_RELAY_BASE_URL,
+            "[relay] clearing legacy relay session to migrate to new endpoint"
+        );
+        let _ = clear_stored_session();
+        return None;
+    }
+    Some(session)
 }
 
 fn save_stored_session(session: &StoredRelaySession) -> Result<()> {
@@ -584,22 +598,13 @@ pub async fn fetch_site_status(base_url: Option<&str>) -> Result<RelaySiteStatus
         })
         .filter(|list| !list.is_empty())
         .unwrap_or_else(|| {
-            vec![
-                RelayRouteInfo {
-                    id: 1,
-                    route: "大陆优化-CDN".to_string(),
-                    description: "默认中转主线".to_string(),
-                    url: base.clone(),
-                    color: "blue".to_string(),
-                },
-                RelayRouteInfo {
-                    id: 2,
-                    route: "阿里云 CDN 优化".to_string(),
-                    description: "高速备用线路".to_string(),
-                    url: DEFAULT_CDN_RELAY_URL.to_string(),
-                    color: "green".to_string(),
-                },
-            ]
+            vec![RelayRouteInfo {
+                id: 1,
+                route: "默认主线".to_string(),
+                description: "中转站默认入口".to_string(),
+                url: base.clone(),
+                color: "blue".to_string(),
+            }]
         });
 
     let announcements = data
@@ -637,7 +642,7 @@ pub async fn fetch_site_status(base_url: Option<&str>) -> Result<RelaySiteStatus
         system_name: data
             .get("system_name")
             .and_then(Value::as_str)
-            .unwrap_or("歪歪中转站")
+            .unwrap_or("知行Ai 中转站")
             .to_string(),
         register_enabled: data
             .get("register_enabled")
@@ -654,7 +659,7 @@ pub async fn fetch_site_status(base_url: Option<&str>) -> Result<RelaySiteStatus
         email_verification: data
             .get("email_verification")
             .and_then(Value::as_bool)
-            .unwrap_or(true),
+            .unwrap_or(false),
         turnstile_check: data
             .get("turnstile_check")
             .and_then(Value::as_bool)
@@ -666,7 +671,7 @@ pub async fn fetch_site_status(base_url: Option<&str>) -> Result<RelaySiteStatus
         quota_display_type: data
             .get("quota_display_type")
             .and_then(Value::as_str)
-            .unwrap_or("USD")
+            .unwrap_or("CNY")
             .to_string(),
         display_in_currency: data
             .get("display_in_currency")
@@ -1140,11 +1145,24 @@ pub async fn relay_register(
     if username.is_empty() || request.password.len() < 8 {
         return Err("请输入用户名，且密码长度不少于 8 位".to_string());
     }
-    if email.is_empty() || !email.contains('@') {
+
+    let base = normalize_base_url(request.base_url.as_deref());
+    let email_verification_required = fetch_site_status(Some(&base))
+        .await
+        .map(|s| s.email_verification)
+        .unwrap_or(false);
+
+    if email_verification_required {
+        if email.is_empty() || !email.contains('@') {
+            return Err("请输入有效的邮箱地址".to_string());
+        }
+        if verification_code.is_empty() {
+            return Err("请输入邮箱收到的验证码".to_string());
+        }
+    } else if !email.is_empty() && !email.contains('@') {
         return Err("请输入有效的邮箱地址".to_string());
     }
 
-    let base = normalize_base_url(request.base_url.as_deref());
     let client = http_client().map_err(|e| e.to_string())?;
     let mut payload = json!({
         "username": username,
@@ -1331,8 +1349,8 @@ pub async fn relay_list_tokens() -> Result<Vec<RelayTokenInfo>, String> {
     Ok(parse_token_list(body.get("data").unwrap_or(&Value::Null)))
 }
 
-pub const DEFAULT_CODEX_GROUP: &str = "天才程序员-pro号池-稳定";
-pub const DEFAULT_CODEX_TOKEN_NAME: &str = "知行Ai-Pro稳定";
+pub const DEFAULT_CODEX_GROUP: &str = "default";
+pub const DEFAULT_CODEX_TOKEN_NAME: &str = "知行Ai-Codex";
 
 #[tauri::command]
 pub async fn relay_create_token(
@@ -1984,22 +2002,13 @@ pub async fn relay_check_routes(base_url: Option<String>) -> Result<Vec<RelayRou
     let base = normalize_base_url(base_url.as_deref());
     let routes = match fetch_site_status(Some(&base)).await {
         Ok(site) => site.routes,
-        Err(_) => vec![
-            RelayRouteInfo {
-                id: 1,
-                route: "大陆优化-CDN".to_string(),
-                description: "中转主站".to_string(),
-                url: base,
-                color: "blue".to_string(),
-            },
-            RelayRouteInfo {
-                id: 2,
-                route: "阿里云 CDN 优化".to_string(),
-                description: "高速备用线路".to_string(),
-                url: DEFAULT_CDN_RELAY_URL.to_string(),
-                color: "green".to_string(),
-            },
-        ],
+        Err(_) => vec![RelayRouteInfo {
+            id: 1,
+            route: "默认主线".to_string(),
+            description: "中转主站".to_string(),
+            url: base,
+            color: "blue".to_string(),
+        }],
     };
 
     let client = http_client().map_err(|e| e.to_string())?;
@@ -2106,5 +2115,13 @@ mod tests {
         let two_fa = json!({ "require_2fa": true, "flow_token": "ft_123" });
         assert!(extract_user_object(&two_fa).is_none());
         assert!(is_2fa_required(&two_fa));
+    }
+
+    #[test]
+    fn current_relay_base_url_detects_legacy_endpoint() {
+        assert!(is_current_relay_base_url("https://ai.doysin.com"));
+        assert!(is_current_relay_base_url("https://ai.doysin.com/"));
+        assert!(!is_current_relay_base_url("https://ai.939593.xyz"));
+        assert!(!is_current_relay_base_url("https://cdn-ai.939593.xyz"));
     }
 }

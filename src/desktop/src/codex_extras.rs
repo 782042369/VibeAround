@@ -1272,7 +1272,7 @@ pub struct SmartLaunchReport {
 /// Ultimate 1-click "Launch Codex":
 /// Automatically runs every missing setup/localization/optimization before launching Codex Desktop:
 /// 1. Safely stops running instance first (prevents SQLite/asar/config lock conflicts)
-/// 2. If no API key configured yet & user is logged in, runs 1-click setup (`天才程序员-pro号池-稳定` + `gpt-6.1-sol`)
+/// 2. If no API key configured yet & user is logged in, runs 1-click setup (`default` + `gpt-6.3-astra`)
 /// 3. If Chinese localization is not enabled yet, enables it automatically
 /// 4. Runs full `codex_one_click_optimize` (config doctor auto-fix, auth.json cleanup, hidden sessions recovery, quick-launch acceleration, storage cleanup + SQLite VACUUM)
 /// 5. Cleanly launches Codex Desktop with acceleration flags
@@ -1294,8 +1294,8 @@ pub async fn codex_smart_launch_desktop() -> Result<SmartLaunchReport, String> {
         steps.push("已安全关闭旧实例以便应用全部优化".to_string());
     }
 
-    // 2. Always sync relay endpoint + pro-group token/key + default model (`gpt-6.1-sol`) when logged in.
-    // Reuses an existing active token in `天才程序员-pro号池-稳定` or creates one automatically, overwriting stale/broken keys.
+    // 2. Always sync relay endpoint + default-group token/key + default model (`gpt-6.3-astra`) when logged in.
+    // Reuses an existing active token in `default` or creates one automatically, overwriting stale/broken keys.
     match codex_tools::codex_one_click_setup(Some(codex_tools::OneClickSetupRequest {
         auto_restart_codex: Some(false),
         ..Default::default()
@@ -1874,7 +1874,7 @@ model_provider = "WBZ"
 
 [model_providers.WBZ]
 name = "OpenAI"
-base_url = "https://cdn-ai.939593.xyz"
+base_url = "https://ai.doysin.com"
 wire_api = "chat"
 requires_openai_auth = true
 
@@ -1892,7 +1892,7 @@ Authorization = "Bearer sk-test-123456"
         assert!(fixed_ids.contains(&"remote_compaction".to_string()));
         assert!(fixed_ids.contains(&"provider_endpoint".to_string()));
         assert!(!fixed.contains("requires_openai_auth"));
-        assert!(fixed.contains("base_url = \"https://cdn-ai.939593.xyz/v1\""));
+        assert!(fixed.contains("base_url = \"https://ai.doysin.com/v1\""));
         assert!(fixed.contains("wire_api = \"responses\""));
         assert!(fixed.contains("remote_compaction = \"v2\""));
         assert!(fixed.contains("enable_request_compression = true"));

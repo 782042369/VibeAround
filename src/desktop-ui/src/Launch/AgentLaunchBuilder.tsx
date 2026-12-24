@@ -69,7 +69,7 @@ const AGENT_ORDER = [
 const CLAUDE_API_TYPE = "anthropic";
 const CODEX_API_TYPE = "openai-responses";
 const DEFAULT_CLAUDE_MODEL = "claude-sonnet-4-5";
-const DEFAULT_CODEX_MODEL = "gpt-5.5";
+const DEFAULT_CODEX_MODEL = "gpt-6.3-astra";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

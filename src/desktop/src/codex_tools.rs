@@ -164,8 +164,8 @@ pub struct InstallProgressPayload {
     file_path: Option<String>,
 }
 
-pub const DEFAULT_RECOMMENDED_ROUTE: &str = "https://cdn-ai.939593.xyz";
-pub const DEFAULT_CODEX_MODEL: &str = "gpt-6.1-sol";
+pub const DEFAULT_RECOMMENDED_ROUTE: &str = "https://ai.doysin.com";
+pub const DEFAULT_CODEX_MODEL: &str = "gpt-6.3-astra";
 pub const DEFAULT_PROVIDER_NAME: &str = "WBZ";
 
 #[derive(Debug, Deserialize)]
@@ -869,6 +869,12 @@ struct ParsedCodexConfig {
     locale_override: Option<String>,
 }
 
+/// Returns whether a Codex provider `base_url` points to a retired legacy relay host.
+fn is_legacy_relay_base_url(base_url: &str) -> bool {
+    let lower = base_url.trim().to_ascii_lowercase();
+    lower.contains("://ai.939593.xyz") || lower.contains("://cdn-ai.939593.xyz")
+}
+
 fn read_codex_config_summary() -> ParsedCodexConfig {
     let mut result = ParsedCodexConfig {
         active_provider: "openai".to_string(),
@@ -946,6 +952,16 @@ fn read_codex_config_summary() -> ParsedCodexConfig {
         .and_then(|f| f.get("enable_request_compression"))
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
+
+    if result
+        .active_base_url
+        .as_deref()
+        .map(is_legacy_relay_base_url)
+        .unwrap_or(false)
+    {
+        result.has_api_key = false;
+        result.active_model = None;
+    }
 
     result
 }
@@ -2054,9 +2070,9 @@ pub async fn codex_apply_relay_config(
 }
 
 /// Zero-friction 1-click setup for beginners:
-/// 1. Reuses or auto-creates an unlimited token in `天才程序员-pro号池-稳定`
+/// 1. Reuses or auto-creates an unlimited token in `default`
 /// 2. Live-verifies key connectivity & model availability
-/// 3. Writes `config.toml` (`gpt-6.1-sol`, CDN route, remote compaction v2, request compression)
+/// 3. Writes `config.toml` (`gpt-6.3-astra`, relay route, remote compaction v2, request compression)
 /// 4. Strips conflicting auth fields & backs up/removes stale `auth.json`
 /// 5. Auto-recovers hidden sessions & cleanly restarts Codex Desktop if running
 #[tauri::command]
@@ -2224,14 +2240,15 @@ fn apply_relay_toml(
     doc["model_provider"] = toml_edit::value(provider_name);
     if let Some(m) = model.map(str::trim).filter(|s| !s.is_empty()) {
         doc["model"] = toml_edit::value(m);
-    } else if doc
-        .get("model")
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .is_none()
-    {
-        doc["model"] = toml_edit::value(DEFAULT_CODEX_MODEL);
+    } else {
+        let existing_model = doc
+            .get("model")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        if existing_model.is_none() || existing_model == Some("gpt-6.1-sol") {
+            doc["model"] = toml_edit::value(DEFAULT_CODEX_MODEL);
+        }
     }
 
     if let Some(effort) = reasoning_effort.map(str::trim).filter(|s| !s.is_empty()) {
@@ -3162,7 +3179,7 @@ mod tests {
         let applied = apply_relay_toml(
             initial,
             "WBZ",
-            "https://cdn-ai.939593.xyz/v1",
+            "https://ai.doysin.com/v1",
             "sk-test1234567890",
             None,
             None,
@@ -3172,19 +3189,42 @@ mod tests {
         )
         .unwrap();
         assert!(applied.cleaned_auth_conflict);
-        assert_eq!(applied.configured_model.as_deref(), Some("gpt-6.1-sol"));
+        assert_eq!(applied.configured_model.as_deref(), Some("gpt-6.3-astra"));
         assert!(applied.content.contains("# user comment"));
         assert!(applied.content.contains("model_provider = \"WBZ\""));
-        assert!(applied.content.contains("model = \"gpt-6.1-sol\""));
+        assert!(applied.content.contains("model = \"gpt-6.3-astra\""));
         assert!(applied.content.contains("model_reasoning_effort = \"high\""));
         assert!(applied.content.contains("model_verbosity = \"low\""));
-        assert!(applied.content.contains("base_url = \"https://cdn-ai.939593.xyz/v1\""));
+        assert!(applied.content.contains("base_url = \"https://ai.doysin.com/v1\""));
         assert!(applied.content.contains("Authorization = \"Bearer sk-test1234567890\""));
         assert!(!applied.content.contains("requires_openai_auth"));
         assert!(!applied.content.contains("env_key"));
         assert!(!applied.content.contains("preferred_auth_method"));
         assert!(applied.content.contains("remote_compaction = \"v2\""));
         assert!(applied.content.contains("enable_request_compression = true"));
+    }
+
+    #[test]
+    fn legacy_relay_detection_and_model_upgrade_work() {
+        assert!(is_legacy_relay_base_url("https://cdn-ai.939593.xyz/v1"));
+        assert!(is_legacy_relay_base_url("https://ai.939593.xyz/v1"));
+        assert!(!is_legacy_relay_base_url("https://ai.doysin.com/v1"));
+
+        let legacy = "model = \"gpt-6.1-sol\"\n";
+        let applied = apply_relay_toml(
+            legacy,
+            "WBZ",
+            "https://ai.doysin.com/v1",
+            "sk-test1234567890",
+            None,
+            None,
+            None,
+            true,
+            true,
+        )
+        .unwrap();
+        assert_eq!(applied.configured_model.as_deref(), Some("gpt-6.3-astra"));
+        assert!(applied.content.contains("model = \"gpt-6.3-astra\""));
     }
 
     #[test]

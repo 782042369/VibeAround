@@ -166,7 +166,7 @@ export function ToolboxView({
           <PrimaryToolCard
             icon={<Wand2 className="h-4.5 w-4.5" />}
             title="一键配置 Codex"
-            description="自动绑定稳定分组令牌、设为 gpt-6.1-sol 并重启生效"
+            description="自动绑定默认分组令牌、设为 gpt-6.3-astra 并重启生效"
             badge={
               overview?.hasApiKey
                 ? overview.activeModel || "已就绪"

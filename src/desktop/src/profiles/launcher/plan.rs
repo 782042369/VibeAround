@@ -384,7 +384,7 @@ mod tests {
             overrides: [(
                 "anthropic".to_string(),
                 ApiTypeOverrides {
-                    base_url: Some("http://ai.939593.xyz".to_string()),
+                    base_url: Some("https://ai.doysin.com".to_string()),
                     model: Some("claude-sonnet-4-5".to_string()),
                     ..Default::default()
                 },

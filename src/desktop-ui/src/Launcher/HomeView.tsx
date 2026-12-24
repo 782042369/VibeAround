@@ -70,7 +70,13 @@ export function HomeView({
   const desktopRunning = overview?.desktopRunning ?? false;
   const hiddenThreads = overview?.sessions.hiddenThreads ?? 0;
   const hasApiKey = overview?.hasApiKey ?? false;
-  const activeModel = overview?.activeModel || "gpt-6.1-sol";
+  const activeModel = overview?.activeModel || "gpt-6.3-astra";
+  const hasLegacyRelayConfig =
+    !hasApiKey &&
+    Boolean(
+      overview?.activeBaseUrl &&
+        /\/\/(cdn-)?ai\.939593\.xyz/i.test(overview.activeBaseUrl),
+    );
 
   return (
     <div className="mx-auto flex min-h-full max-w-[860px] flex-col justify-between gap-5 px-7 py-6">
@@ -129,7 +135,9 @@ export function HomeView({
                     ? "尚未检测到 Codex Desktop，点击右侧一键下载安装"
                     : hasApiKey
                       ? `默认模型 ${activeModel} · 加速线路与远程压缩已就绪`
-                      : "已安装桌面端，点下方「一键配置」即可开始使用"}
+                      : hasLegacyRelayConfig
+                        ? `检测到旧中转配置，点下方「一键配置」切换至 ai.doysin.com（默认 ${activeModel}）`
+                        : `已安装桌面端，点下方「一键配置」即可开始使用（默认 ${activeModel}）`}
                 </p>
               </div>
             </div>

@@ -1,4 +1,4 @@
-export const RELAY_BASE_URL = "https://ai.939593.xyz";
+export const RELAY_BASE_URL = "https://ai.doysin.com";
 
 export const AI_MODEL_GUIDE_URL =
   "https://pcnj98w1q30x.feishu.cn/wiki/ASIGwYdMPi6SQLkaIdNc9r6Ln7c?from=from_copylink";

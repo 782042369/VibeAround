@@ -39,9 +39,9 @@ import {
 import { RELAY_BASE_URL } from "@/lib/guides";
 import { cn } from "@/lib/utils";
 
-const RECOMMENDED_CDN_URL = "https://cdn-ai.939593.xyz";
-const DEFAULT_PRO_GROUP = "天才程序员-pro号池-稳定";
-const DEFAULT_CODEX_MODEL = "gpt-6.1-sol";
+const RECOMMENDED_RELAY_URL = RELAY_BASE_URL;
+const DEFAULT_CODEX_GROUP = "default";
+const DEFAULT_CODEX_MODEL = "gpt-6.3-astra";
 
 const REASONING_OPTIONS = [
   { value: "low", label: "低（快速）" },
@@ -97,7 +97,7 @@ export function TokenConfigDialog({
 
   // Manual Key / custom URL state
   const [manualApiKey, setManualApiKey] = useState("");
-  const [selectedRoute, setSelectedRoute] = useState(RECOMMENDED_CDN_URL);
+  const [selectedRoute, setSelectedRoute] = useState(RECOMMENDED_RELAY_URL);
   const [customUrl, setCustomUrl] = useState("");
   const [useCustomUrl, setUseCustomUrl] = useState(false);
   const [manualModel, setManualModel] = useState(DEFAULT_CODEX_MODEL);
@@ -144,9 +144,9 @@ export function TokenConfigDialog({
     setOneClickResult(null);
     try {
       const res = await codexOneClickSetup({
-        group: DEFAULT_PRO_GROUP,
+        group: DEFAULT_CODEX_GROUP,
         model: DEFAULT_CODEX_MODEL,
-        routeUrl: RECOMMENDED_CDN_URL,
+        routeUrl: RECOMMENDED_RELAY_URL,
       });
       setOneClickResult(res);
       setSelectedModel(res.model);
@@ -180,10 +180,10 @@ export function TokenConfigDialog({
         setSelectedRoute(matched.url);
         setUseCustomUrl(false);
       } else {
-        setSelectedRoute(RECOMMENDED_CDN_URL);
+        setSelectedRoute(RECOMMENDED_RELAY_URL);
       }
     } else {
-      setSelectedRoute(RECOMMENDED_CDN_URL);
+      setSelectedRoute(RECOMMENDED_RELAY_URL);
     }
   }, [open, currentBaseUrl, currentModel, routes]);
 
@@ -216,7 +216,7 @@ export function TokenConfigDialog({
     }
     const targetUrl = useCustomUrl ? customUrl.trim() : selectedRoute;
     if (!targetUrl) {
-      setManualError("请填写接口地址（例如 https://cdn-ai.939593.xyz）");
+      setManualError("请填写接口地址（例如 https://ai.doysin.com）");
       return;
     }
 
@@ -276,15 +276,8 @@ export function TokenConfigDialog({
       : [
           {
             id: 1,
-            route: "阿里云 CDN（推荐）",
-            description: "办公加速",
-            url: RECOMMENDED_CDN_URL,
-            color: "green",
-          },
-          {
-            id: 2,
             route: "默认主线",
-            description: "大陆优化",
+            description: "中转站默认入口",
             url: RELAY_BASE_URL,
             color: "blue",
           },
@@ -311,9 +304,9 @@ export function TokenConfigDialog({
           <div className="rounded-2xl border border-[#dbeafe] bg-gradient-to-br from-[#f8fbff] to-[#eff6ff]/70 p-4.5">
             <div className="space-y-2.5 text-[12.5px]">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[#64748b]">专属稳定分组</span>
+                <span className="text-[#64748b]">默认令牌分组</span>
                 <span className="rounded-md bg-white px-2 py-0.5 font-medium text-[#0f172a] ring-1 ring-[#dbeafe]">
-                  {DEFAULT_PRO_GROUP}
+                  {DEFAULT_CODEX_GROUP}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -496,7 +489,12 @@ export function TokenConfigDialog({
                           className="h-9 bg-white font-mono text-[12px]"
                         />
                       ) : (
-                        <div className="grid grid-cols-2 gap-2">
+                        <div
+                          className={cn(
+                            "grid gap-2",
+                            routeOptions.length > 1 ? "grid-cols-2" : "grid-cols-1",
+                          )}
+                        >
                           {routeOptions.map((route) => {
                             const active = selectedRoute === route.url;
                             return (

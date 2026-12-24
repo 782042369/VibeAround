@@ -51,10 +51,10 @@ import {
   SortableItem,
   WorkspaceActionsMenu,
 } from "./LaunchBuilderPrimitives";
+import { GATEWAY_TOKEN_URL } from "@/lib/guides";
 import type { ConnectionAgentId, ProfileSummary } from "./types";
 
 const CCSWITCH_URL = "https://ccswitch.io/zh";
-const GATEWAY_TOKEN_URL = "https://ai.939593.xyz/console/token";
 const CCSWITCH_TOKEN_GUIDE_IMAGE =
   "https://lsky.939593.xyz:11111/Olmqcu.png";
 
