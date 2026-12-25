@@ -308,18 +308,44 @@ pub struct DiagnosticsExportResult {
     pub file_path: String,
 }
 
+pub(crate) fn user_home_dir() -> Result<PathBuf> {
+    #[cfg(windows)]
+    {
+        if let Some(profile) = std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()) {
+            return Ok(PathBuf::from(profile));
+        }
+        if let (Some(drive), Some(path)) = (
+            std::env::var_os("HOMEDRIVE").filter(|v| !v.is_empty()),
+            std::env::var_os("HOMEPATH").filter(|v| !v.is_empty()),
+        ) {
+            let mut full = PathBuf::from(drive);
+            full.push(path);
+            return Ok(full);
+        }
+        if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+            return Ok(PathBuf::from(home));
+        }
+        return Err(anyhow!("无法定位用户主目录"));
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::var_os("HOME")
+            .filter(|v| !v.is_empty())
+            .or_else(|| std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()))
+            .map(PathBuf::from)
+            .ok_or_else(|| anyhow!("无法定位用户主目录"))
+    }
+}
+
 fn home_dir() -> Result<PathBuf> {
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-        .ok_or_else(|| anyhow!("无法定位用户主目录"))
+    user_home_dir()
 }
 
 pub fn codex_home_dir() -> Result<PathBuf> {
     if let Some(custom) = std::env::var_os("CODEX_HOME").filter(|v| !v.is_empty()) {
         return Ok(PathBuf::from(custom));
     }
-    Ok(home_dir()?.join(".codex"))
+    Ok(user_home_dir()?.join(".codex"))
 }
 
 fn codex_config_path() -> Result<PathBuf> {
@@ -2021,6 +2047,10 @@ pub async fn codex_apply_relay_config(
     std::fs::write(&config_path, applied.content)
         .map_err(|e| format!("写入 config.toml 失败: {e}"))?;
 
+    if let Err(err) = crate::bundled_skills::sync_bundled_skills_api_key(route_base, &api_key) {
+        tracing::warn!("[skills] failed to sync API key to bundled skills: {err}");
+    }
+
     let backed_up_auth_json = backup_and_remove_conflicting_auth_json(&codex_dir)
         .map_err(|e| e.to_string())?;
 
@@ -2162,6 +2192,9 @@ pub async fn codex_one_click_setup(
 
     if applied.verified {
         steps.push("实时连通性验证通过，令牌与加速线路均可正常访问".to_string());
+    }
+    if !crate::bundled_skills::any_bundled_skill_missing_key() {
+        steps.push("已自动内置并配置 5 个常用技能包".to_string());
     }
     steps.push(format!(
         "已写入默认模型 {} 并自动开启远程压缩与防冲突优化",

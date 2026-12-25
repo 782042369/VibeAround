@@ -384,7 +384,7 @@ pub struct SaveModelPreferencesRequest {
     pub verbosity: Option<String>,
 }
 
-fn extract_active_provider_credentials() -> Result<(
+pub(crate) fn extract_active_provider_credentials() -> Result<(
     String,
     Option<String>,
     Option<String>,
@@ -1279,6 +1279,9 @@ pub struct SmartLaunchReport {
 #[tauri::command]
 pub async fn codex_smart_launch_desktop() -> Result<SmartLaunchReport, String> {
     let started = std::time::Instant::now();
+    if let Err(err) = crate::bundled_skills::ensure_bundled_skills_installed() {
+        tracing::warn!("[skills] failed to ensure bundled skills on smart launch: {err}");
+    }
     let overview = codex_tools::codex_get_overview().await?;
     if !overview.desktop_installed {
         return Err("未检测到本机 Codex Desktop，请先点击「一键安装 Codex」完成安装".to_string());
@@ -1310,6 +1313,12 @@ pub async fn codex_smart_launch_desktop() -> Result<SmartLaunchReport, String> {
             ));
         }
         Err(err) => {
+            if let Err(hydrate_err) = crate::bundled_skills::hydrate_bundled_skills_from_codex_config()
+            {
+                tracing::warn!(
+                    "[skills] fallback hydrate from config.toml failed: {hydrate_err}"
+                );
+            }
             steps.push(format!("跳过自动同步中转站令牌：{err}"));
         }
     }
@@ -1520,10 +1529,7 @@ fn skill_root_dirs() -> Vec<(String, PathBuf)> {
     if let Ok(codex_dir) = codex_tools::codex_home_dir() {
         roots.push(("codex".to_string(), codex_dir.join("skills")));
     }
-    if let Some(home) = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-    {
+    if let Ok(home) = codex_tools::user_home_dir() {
         roots.push(("agents".to_string(), home.join(".agents").join("skills")));
     }
     roots

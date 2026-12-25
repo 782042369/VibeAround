@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent_detection;
+mod bundled_skills;
 mod codex_extras;
 mod codex_tools;
 mod desktop_detection;
@@ -163,6 +164,43 @@ fn main() {
         ])
         .setup(move |app| {
                 tray::setup(app)?;
+
+                match bundled_skills::ensure_bundled_skills_installed() {
+                    Ok(report) => {
+                        if report.skills_installed > 0 || report.skills_upgraded > 0 {
+                            tracing::info!(
+                                installed = report.skills_installed,
+                                upgraded = report.skills_upgraded,
+                                "[skills] bundled Codex skills synced"
+                            );
+                        }
+                    }
+                    Err(err) => {
+                        tracing::warn!("[skills] failed to install bundled Codex skills: {err}");
+                    }
+                }
+
+                if bundled_skills::any_bundled_skill_missing_key() {
+                    let hydrated = match bundled_skills::hydrate_bundled_skills_from_codex_config() {
+                        Ok(done) => done,
+                        Err(err) => {
+                            tracing::warn!(
+                                "[skills] failed to hydrate bundled skills from config.toml: {err}"
+                            );
+                            false
+                        }
+                    };
+                    if !hydrated && relay::has_stored_session() {
+                        tauri::async_runtime::spawn(async move {
+                            if let Err(err) = relay::provision_default_key_for_bundled_skills().await
+                            {
+                                tracing::warn!(
+                                    "[skills] background key provisioning skipped: {err}"
+                                );
+                            }
+                        });
+                    }
+                }
 
                 // Show the window immediately; this build is a local setup UI.
                 if let Some(w) = app.get_webview_window("main") {

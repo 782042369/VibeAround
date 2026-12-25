@@ -217,11 +217,13 @@ pub fn normalize_base_url(raw: Option<&str>) -> String {
 }
 
 fn session_file_path() -> Result<PathBuf> {
-    let home = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-        .ok_or_else(|| anyhow!("unable to locate home directory"))?;
-    Ok(home.join(".vibewbz").join("relay-session.json"))
+    Ok(crate::codex_tools::user_home_dir()?
+        .join(".vibewbz")
+        .join("relay-session.json"))
+}
+
+pub fn has_stored_session() -> bool {
+    load_stored_session().is_some()
 }
 
 /// Returns whether a stored relay base URL matches the active default relay endpoint.
@@ -913,6 +915,9 @@ async fn finalize_login_response(
     }
 
     save_stored_session(&stored)?;
+    if let Err(err) = provision_default_key_for_bundled_skills().await {
+        tracing::warn!("[skills] auto-provision after login skipped: {err}");
+    }
     Ok(snapshot_from_stored(stored))
 }
 
@@ -1131,6 +1136,9 @@ pub async fn relay_login_with_token(
         ..probe
     };
     save_stored_session(&stored).map_err(|e| e.to_string())?;
+    if let Err(err) = provision_default_key_for_bundled_skills().await {
+        tracing::warn!("[skills] auto-provision after token login skipped: {err}");
+    }
     Ok(snapshot_from_stored(stored))
 }
 
@@ -1321,6 +1329,8 @@ fn parse_token_list(data: &Value) -> Vec<RelayTokenInfo> {
                 group: item
                     .get("group")
                     .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
                     .unwrap_or("default")
                     .to_string(),
                 expired_time: item
@@ -1413,9 +1423,15 @@ pub async fn ensure_group_token(
     };
 
     let existing = relay_list_tokens().await.map_err(|e| anyhow!(e))?;
+    let now_ts = chrono::Utc::now().timestamp();
     if let Some(matched) = existing
         .iter()
-        .filter(|t| t.status == 1 && t.group.trim() == target_group)
+        .filter(|t| {
+            let group = t.group.trim();
+            let not_expired = t.expired_time <= 0 || t.expired_time > now_ts;
+            let has_quota = t.unlimited_quota || t.remain_quota > 0;
+            t.status == 1 && not_expired && has_quota && group == target_group
+        })
         .max_by_key(|t| (t.name.contains("知行"), t.unlimited_quota, t.id))
         .cloned()
     {
@@ -1440,6 +1456,16 @@ pub async fn ensure_group_token(
 
     let full_key = resolve_full_token_key(created.id, Some(&created.key)).await?;
     Ok((created, full_key, true))
+}
+
+pub async fn provision_default_key_for_bundled_skills() -> Result<(RelayTokenInfo, bool)> {
+    let base_url = load_stored_session()
+        .map(|s| s.base_url)
+        .unwrap_or_else(|| DEFAULT_RELAY_BASE_URL.to_string());
+    let (tok, full_key, created) =
+        ensure_group_token(DEFAULT_CODEX_GROUP, DEFAULT_CODEX_TOKEN_NAME).await?;
+    crate::bundled_skills::sync_bundled_skills_api_key(&base_url, &full_key)?;
+    Ok((tok, created))
 }
 
 pub async fn resolve_full_token_key(token_id: i64, fallback_key: Option<&str>) -> Result<String> {
@@ -2123,5 +2149,17 @@ mod tests {
         assert!(is_current_relay_base_url("https://ai.doysin.com/"));
         assert!(!is_current_relay_base_url("https://ai.939593.xyz"));
         assert!(!is_current_relay_base_url("https://cdn-ai.939593.xyz"));
+    }
+
+    #[test]
+    fn parse_tokens_normalizes_empty_group_to_default() {
+        let data = json!({
+            "items": [
+                { "id": 10, "name": "BlankGroup", "key": "abcdef1234567890abcdef", "group": "", "status": 1, "unlimited_quota": true }
+            ]
+        });
+        let list = parse_token_list(&data);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].group, "default");
     }
 }

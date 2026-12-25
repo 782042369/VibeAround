@@ -1,0 +1,14 @@
+{
+  "api_base_url": "https://ai.doysin.com/v1",
+  "social_base_url": "https://ai.doysin.com",
+  "api_key": "",
+  "image_model": "nano-banana-3",
+  "image_size": "2K",
+  "video_model": "sdj-2.0",
+  "video_endpoint": "/videos",
+  "video_resolution": "1080p",
+  "audio_model": "seed-audio-1.5",
+  "audio_voice_id": "6954271730848240136",
+  "tts_voice": "zh-CN-YunxiNeural",
+  "output_dir_name": "AI实战营成品"
+}

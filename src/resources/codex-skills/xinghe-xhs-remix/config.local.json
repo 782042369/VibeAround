@@ -1,0 +1,10 @@
+{
+  "search": {
+    "api_key": "",
+    "base_url": "https://ai.doysin.com"
+  },
+  "image": {
+    "api_key": "",
+    "base_url": "https://ai.doysin.com"
+  }
+}
