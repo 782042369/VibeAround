@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use crate::codex_tools;
 use crate::relay;
 
-pub const BUNDLED_SKILLS_VERSION: &str = "2026.12.25-1";
+pub const BUNDLED_SKILLS_VERSION: &str = "2026.12.25-2";
 const VERSION_STAMP_FILE: &str = ".zhixing-bundled-version";
 const XHS_DEFAULT_HTTPS_ROOT: &str = "https://ai.doysin.com";
 
@@ -221,6 +221,20 @@ const BUNDLED_SKILLS: &[BundledSkillDef] = &[
                 is_config: true,
             },
             BundledFile {
+                rel_path: "references/generation_contract.md",
+                bytes: include_bytes!(
+                    "../../resources/codex-skills/ai-digital-human-director/references/generation_contract.md"
+                ),
+                is_config: false,
+            },
+            BundledFile {
+                rel_path: "references/storyboard_contract.md",
+                bytes: include_bytes!(
+                    "../../resources/codex-skills/ai-digital-human-director/references/storyboard_contract.md"
+                ),
+                is_config: false,
+            },
+            BundledFile {
                 rel_path: "references/商业短视频分镜与数字人口播模板.md",
                 bytes: include_bytes!(
                     "../../resources/codex-skills/ai-digital-human-director/references/商业短视频分镜与数字人口播模板.md"
@@ -231,6 +245,13 @@ const BUNDLED_SKILLS: &[BundledSkillDef] = &[
                 rel_path: "scripts/compose_short_video.py",
                 bytes: include_bytes!(
                     "../../resources/codex-skills/ai-digital-human-director/scripts/compose_short_video.py"
+                ),
+                is_config: false,
+            },
+            BundledFile {
+                rel_path: "scripts/dual_director.py",
+                bytes: include_bytes!(
+                    "../../resources/codex-skills/ai-digital-human-director/scripts/dual_director.py"
                 ),
                 is_config: false,
             },
@@ -516,7 +537,19 @@ mod tests {
             assert!(!cfg_text.contains("在这里填入"), "placeholder leaked in {}", skill.slug);
             assert!(!cfg_text.contains("sk-"), "key leaked in {}", skill.slug);
         }
-        assert_eq!(total_files, 23);
+        assert_eq!(total_files, 26);
+
+        let dh_dir = root.join("ai-digital-human-director");
+        for rel in [
+            "scripts/dual_director.py",
+            "references/generation_contract.md",
+            "references/storyboard_contract.md",
+        ] {
+            assert!(
+                join_rel_path(&dh_dir, rel).is_file(),
+                "missing v3 file {rel}"
+            );
+        }
 
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -573,12 +606,34 @@ mod tests {
         std::fs::write(skill_dir.join("README.md"), "outdated").unwrap();
         std::fs::write(skill_dir.join(VERSION_STAMP_FILE), "old-version").unwrap();
 
+        let dh_dir = root.join("ai-digital-human-director");
+        std::fs::remove_file(dh_dir.join("scripts/dual_director.py")).unwrap();
+        std::fs::remove_file(dh_dir.join("references/generation_contract.md")).unwrap();
+        std::fs::remove_file(dh_dir.join("references/storyboard_contract.md")).unwrap();
+        std::fs::write(dh_dir.join(VERSION_STAMP_FILE), "2026.12.25-1").unwrap();
+
         let report = ensure_bundled_skills_installed_in(&root).unwrap();
-        assert!(report.skills_upgraded >= 1);
+        assert!(report.skills_upgraded >= 2);
 
         let readme = std::fs::read_to_string(skill_dir.join("README.md")).unwrap();
         assert_ne!(readme, "outdated");
         assert_eq!(std::fs::read_to_string(&user_out).unwrap(), r#"{"keep":true}"#);
+
+        for rel in [
+            "scripts/dual_director.py",
+            "references/generation_contract.md",
+            "references/storyboard_contract.md",
+        ] {
+            assert!(
+                join_rel_path(&dh_dir, rel).is_file(),
+                "upgrade did not restore v3 file {rel}"
+            );
+        }
+        let dh: Value = parse_json_bytes_stripping_bom(
+            &std::fs::read(dh_dir.join("config.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(dh["api_key"], "sk-userkeep1234567890");
 
         let xhs: Value = parse_json_bytes_stripping_bom(
             &std::fs::read(skill_dir.join("config.local.json")).unwrap(),
