@@ -567,7 +567,7 @@ done"#,
 }
 
 async fn windows_where_paths(program: &str) -> Vec<PathBuf> {
-    let mut command = Command::new("where.exe");
+    let mut command = crate::process::env::silent_command("where.exe");
     command.arg(program);
     output_lines(command, Duration::from_secs(6)).await
 }
@@ -635,7 +635,7 @@ async fn global_bin_command_candidate_paths(
 }
 
 async fn command_stdout_lines(command: &str, args: &[&str], max_duration: Duration) -> Vec<String> {
-    let mut command = Command::new(command);
+    let mut command = crate::process::env::silent_command(command);
     command.args(args);
     output_lines(command, max_duration)
         .await
@@ -785,7 +785,7 @@ async fn command_stdout_text(
     args: &[&str],
     max_duration: Duration,
 ) -> Option<String> {
-    let mut command = Command::new(command);
+    let mut command = crate::process::env::silent_command(command);
     command.args(args);
     let output = tokio::time::timeout(max_duration, command.output())
         .await
@@ -881,12 +881,12 @@ fn command_for_version_check(path: &Path, version_arg: &str) -> Command {
             .and_then(|value| value.to_str())
             .map(|value| value.to_ascii_lowercase());
         if matches!(ext.as_deref(), Some("cmd" | "bat")) {
-            let mut command = Command::new("cmd.exe");
+            let mut command = crate::process::env::silent_command("cmd.exe");
             command.arg("/C").arg(path).arg(version_arg);
             return command;
         }
         if ext.as_deref() == Some("ps1") {
-            let mut command = Command::new("powershell.exe");
+            let mut command = crate::process::env::silent_command("powershell.exe");
             command
                 .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
                 .arg(path)
@@ -894,7 +894,7 @@ fn command_for_version_check(path: &Path, version_arg: &str) -> Command {
             return command;
         }
     }
-    let mut command = Command::new(path);
+    let mut command = crate::process::env::silent_command(path);
     command.arg(version_arg);
     command
 }

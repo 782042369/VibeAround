@@ -372,8 +372,8 @@ fn windows_start_app_id(app: WindowsDesktopApp) -> Option<String> {
         "$app = Get-StartApps -Name {} | Select-Object -First 1; if ($app) {{ $app.AppID }}",
         powershell_single_quoted(app_name)
     );
-    let output = std::process::Command::new("powershell.exe")
-        .args(["-NoProfile", "-Command", &script])
+    let output = common::process::env::silent_std_command("powershell.exe")
+        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
         .output()
         .ok()?;
     if !output.status.success() {

@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use tokio::process::Command;
 
 const DESKTOP_DETECTION_SCHEMA_VERSION: u32 = 1;
 
@@ -286,13 +285,19 @@ async fn windows_start_app_id(app_name: &str) -> Option<String> {
         "$app = Get-StartApps -Name {} | Select-Object -First 1; if ($app) {{ $app.AppID }}",
         powershell_string(app_name)
     );
-    command_stdout_line("powershell.exe", &["-NoProfile", "-Command", &script]).await
+    command_stdout_line(
+        "powershell.exe",
+        &["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script],
+    )
+    .await
 }
 
 async fn command_stdout_line(command: &str, args: &[&str]) -> Option<String> {
     let output = tokio::time::timeout(
         Duration::from_secs(6),
-        Command::new(command).args(args).output(),
+        common::process::env::silent_command(command)
+            .args(args)
+            .output(),
     )
     .await
     .ok()?

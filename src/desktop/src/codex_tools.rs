@@ -510,9 +510,11 @@ async fn read_installed_desktop_version(desktop_path: Option<&str>) -> (Option<S
         let _ = desktop_path;
         let output = tokio::time::timeout(
             Duration::from_secs(5),
-            Command::new("powershell.exe")
+            common::process::env::silent_command("powershell.exe")
                 .args([
                     "-NoProfile",
+                    "-WindowStyle",
+                    "Hidden",
                     "-Command",
                     "(Get-AppxPackage -Name 'OpenAI.Codex' | Select-Object -First 1).Version",
                 ])
@@ -789,8 +791,8 @@ fn is_dir_writable(dir: &Path) -> bool {
 async fn install_windows_msix_silently(msix_path: &Path) -> Result<()> {
     let escaped = msix_path.to_string_lossy().replace('\'', "''");
     let script = format!("Add-AppxPackage -Path '{escaped}' -ForceUpdateFromAnyVersion");
-    let output = Command::new("powershell.exe")
-        .args(["-NoProfile", "-Command", &script])
+    let output = common::process::env::silent_command("powershell.exe")
+        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
         .output()
         .await
         .context("执行 Add-AppxPackage 失败")?;
@@ -827,7 +829,9 @@ async fn detect_codex_cli() -> (bool, Option<String>, Option<String>) {
 
     let version = tokio::time::timeout(
         Duration::from_secs(4),
-        Command::new(&bin_path).arg("--version").output(),
+        common::process::env::silent_command(&bin_path)
+            .arg("--version")
+            .output(),
     )
     .await
     .ok()
@@ -843,7 +847,9 @@ async fn which_program(program: &str) -> Option<String> {
     let cmd = if cfg!(windows) { "where" } else { "which" };
     let output = tokio::time::timeout(
         Duration::from_secs(3),
-        Command::new(cmd).arg(program).output(),
+        common::process::env::silent_command(cmd)
+            .arg(program)
+            .output(),
     )
     .await
     .ok()?
@@ -1319,9 +1325,11 @@ pub async fn codex_uninstall_desktop() -> Result<String, String> {
 
     #[cfg(windows)]
     {
-        let output = Command::new("powershell.exe")
+        let output = common::process::env::silent_command("powershell.exe")
             .args([
                 "-NoProfile",
+                "-WindowStyle",
+                "Hidden",
                 "-Command",
                 "Get-AppxPackage -Name 'OpenAI.Codex' | Remove-AppxPackage",
             ])
@@ -1760,10 +1768,10 @@ pub async fn codex_launch_desktop() -> Result<String, String> {
     {
         let target = codex_entry
             .and_then(|a| a.entry.as_ref())
-            .map(|e| e.path.clone())
+            .map(|e| windows_start_process_target(&e.path))
             .ok_or_else(|| "未检测到已安装的 Codex Desktop".to_string())?;
-        let mut cmd = Command::new("powershell.exe");
-        let ps_script = if loc.enabled {
+        let mut cmd = common::process::env::silent_command("powershell.exe");
+        let ps_script = if loc.enabled && !target.starts_with("shell:AppsFolder\\") {
             format!(
                 "Start-Process -FilePath '{}' -ArgumentList '--lang=zh-CN'",
                 target.replace('\'', "''")
@@ -1772,7 +1780,7 @@ pub async fn codex_launch_desktop() -> Result<String, String> {
             format!("Start-Process -FilePath '{}'", target.replace('\'', "''"))
         };
         let status = cmd
-            .args(["-NoProfile", "-Command", &ps_script])
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script])
             .status()
             .await
             .map_err(|e| format!("启动 Codex Desktop 失败: {e}"))?;
@@ -1825,13 +1833,13 @@ pub async fn codex_stop_desktop() -> Result<String, String> {
 
     #[cfg(windows)]
     {
-        let _ = Command::new("taskkill")
+        let _ = common::process::env::silent_command("taskkill")
             .args(["/IM", "Codex.exe", "/T"])
             .status()
             .await;
         tokio::time::sleep(Duration::from_millis(900)).await;
         if is_codex_desktop_running(desktop_path.as_deref()) {
-            let _ = Command::new("taskkill")
+            let _ = common::process::env::silent_command("taskkill")
                 .args(["/F", "/IM", "Codex.exe", "/T"])
                 .status()
                 .await;
@@ -3084,18 +3092,26 @@ pub async fn codex_quick_launch_desktop(
 
     #[cfg(windows)]
     {
-        let arg_list = extra_args
-            .iter()
-            .map(|a| format!("'{}'", a.replace('\'', "''")))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let ps_script = format!(
-            "Start-Process -FilePath '{}' -ArgumentList @({})",
-            desktop_path.replace('\'', "''"),
-            arg_list
-        );
-        let status = Command::new("powershell.exe")
-            .args(["-NoProfile", "-Command", &ps_script])
+        let launch_target = windows_start_process_target(&desktop_path);
+        let ps_script = if launch_target.starts_with("shell:AppsFolder\\") {
+            format!(
+                "Start-Process -FilePath '{}'",
+                launch_target.replace('\'', "''")
+            )
+        } else {
+            let arg_list = extra_args
+                .iter()
+                .map(|a| format!("'{}'", a.replace('\'', "''")))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!(
+                "Start-Process -FilePath '{}' -ArgumentList @({})",
+                launch_target.replace('\'', "''"),
+                arg_list
+            )
+        };
+        let status = common::process::env::silent_command("powershell.exe")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script])
             .status()
             .await
             .map_err(|e| format!("快速启动 Codex Desktop 失败: {e}"))?;
@@ -3154,6 +3170,22 @@ pub async fn codex_export_diagnostics() -> Result<DiagnosticsExportResult, Strin
     Ok(DiagnosticsExportResult {
         file_path: out_file.to_string_lossy().to_string(),
     })
+}
+
+/// Normalizes a Windows desktop app target for `Start-Process`:
+/// MSIX/Store AppIDs (containing `!` without path separators) are prefixed with `shell:AppsFolder\`.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn windows_start_process_target(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.contains('!')
+        && !trimmed.contains('\\')
+        && !trimmed.contains('/')
+        && !trimmed.to_ascii_lowercase().starts_with("shell:")
+    {
+        format!("shell:AppsFolder\\{trimmed}")
+    } else {
+        trimmed.to_string()
+    }
 }
 
 #[cfg(test)]
@@ -3225,6 +3257,18 @@ mod tests {
         .unwrap();
         assert_eq!(applied.configured_model.as_deref(), Some("gpt-6.3-astra"));
         assert!(applied.content.contains("model = \"gpt-6.3-astra\""));
+    }
+
+    #[test]
+    fn windows_start_process_target_prefixes_msix_app_id_only() {
+        assert_eq!(
+            windows_start_process_target("OpenAI.Codex_2p2nqsd0c76g0!App"),
+            "shell:AppsFolder\\OpenAI.Codex_2p2nqsd0c76g0!App"
+        );
+        assert_eq!(
+            windows_start_process_target(r"C:\Users\Alice\AppData\Local\Programs\Codex\Codex.exe"),
+            r"C:\Users\Alice\AppData\Local\Programs\Codex\Codex.exe"
+        );
     }
 
     #[test]
