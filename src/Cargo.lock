@@ -5774,9 +5774,11 @@ name = "vibewbz-desktop"
 version = "0.7.19"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "chrono",
  "common",
  "futures",
+ "memchr",
  "open 1.7.1",
  "reqwest 0.12.28",
  "rusqlite",
@@ -5792,6 +5794,7 @@ dependencies = [
  "tauri-plugin-shell",
  "tauri-plugin-single-instance",
  "tokio",
+ "tokio-tungstenite",
  "toml 0.8.23",
  "toml_edit 0.22.27",
  "tracing",

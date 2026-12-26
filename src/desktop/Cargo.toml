@@ -32,6 +32,9 @@ chrono = "0.4"
 sysinfo = { version = "0.33", default-features = false, features = ["system"] }
 futures = "0.3"
 url = "2.5"
+tokio-tungstenite = "0.29"
+base64 = "0.22"
+memchr = "2.8"
 
 [features]
 default = []

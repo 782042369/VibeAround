@@ -1,7 +1,7 @@
 //! Codex Desktop & CLI toolbox backend:
 //! - Installation detection, 1-click installer download & launch, process control
 //! - Relay configuration sync into `~/.codex/config.toml` (with automatic backup)
-//! - Codey-style 1-click Chinese localization & restore (config + global state + safe equal-length app.asar i18n unlock)
+//! - 1-click Chinese localization & restore (SQLite/JSON global state + config + runtime CDP i18n unlock)
 //! - Codey-style 1-click session history recovery after switching `model_provider` (SQLite `state_5.sqlite` + JSONL rollout sync with automatic backup)
 //! - Diagnostics export & config directory opening
 
@@ -352,10 +352,6 @@ fn codex_config_path() -> Result<PathBuf> {
     Ok(codex_home_dir()?.join("config.toml"))
 }
 
-fn codex_global_state_path() -> Result<PathBuf> {
-    Ok(codex_home_dir()?.join(".codex-global-state.json"))
-}
-
 pub(crate) fn backup_file_with_timestamp(path: &Path, label: &str) -> Result<Option<PathBuf>> {
     if !path.is_file() {
         return Ok(None);
@@ -468,6 +464,11 @@ fn is_codex_desktop_running(desktop_path: Option<&str>) -> bool {
                 lower.contains("codex.app/contents/macos")
                     || lower.ends_with("\\codex.exe")
                     || lower.ends_with("/codex.exe")
+                    || (cfg!(windows)
+                        && (lower.ends_with("\\chatgpt.exe") || lower.ends_with("/chatgpt.exe"))
+                        && (lower.contains("openai.codex")
+                            || lower.contains("\\codex\\")
+                            || lower.contains("\\chatgpt\\")))
             })
             .unwrap_or(false);
         exe_matches || name == "codex" || name == "codex.exe"
@@ -999,56 +1000,12 @@ fn read_codex_config_summary() -> ParsedCodexConfig {
 }
 
 fn find_codex_app_asar(desktop_path: Option<&str>) -> Option<PathBuf> {
-    if let Some(raw) = desktop_path {
-        let p = PathBuf::from(raw);
-        if cfg!(target_os = "macos") {
-            let candidate = p.join("Contents").join("Resources").join("app.asar");
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-        } else if cfg!(windows) {
-            if let Some(dir) = p.parent() {
-                let candidate = dir.join("resources").join("app.asar");
-                if candidate.is_file() {
-                    return Some(candidate);
-                }
-            }
-        }
-    }
-
-    if cfg!(target_os = "macos") {
-        let mut candidates = vec![PathBuf::from("/Applications/Codex.app/Contents/Resources/app.asar")];
-        if let Ok(home) = home_dir() {
-            candidates.insert(0, home.join("Applications/Codex.app/Contents/Resources/app.asar"));
-        }
-        return candidates.into_iter().find(|p| p.is_file());
-    }
-
-    if cfg!(windows) {
-        if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-            let candidates = [
-                local.join("Programs").join("Codex").join("resources").join("app.asar"),
-                local.join("OpenAI").join("Codex").join("resources").join("app.asar"),
-            ];
-            return candidates.into_iter().find(|p| p.is_file());
-        }
-    }
-
-    None
+    crate::codex_cdp_i18n::locate_codex_asar_archive(desktop_path)
 }
 
 fn read_global_state_locale() -> Option<String> {
-    let path = codex_global_state_path().ok()?;
-    let raw = std::fs::read_to_string(path).ok()?;
-    let val: Value = serde_json::from_str(&raw).ok()?;
-    val.get("localeOverride")
-        .and_then(Value::as_str)
-        .or_else(|| {
-            val.get("electron-persisted-atom-state")
-                .and_then(|m| m.get("localeOverride"))
-                .and_then(Value::as_str)
-        })
-        .map(str::to_string)
+    let codex_dir = codex_home_dir().ok()?;
+    crate::codex_global_state::read_locale_override(&codex_dir)
 }
 
 fn is_path_writable(path: &Path) -> bool {
@@ -1058,23 +1015,28 @@ fn is_path_writable(path: &Path) -> bool {
 fn inspect_localization_status(desktop_path: Option<&str>, cfg: &ParsedCodexConfig) -> CodexLocalizationStatus {
     let locale_override = read_global_state_locale().or_else(|| cfg.locale_override.clone());
     let asar_path = find_codex_app_asar(desktop_path);
+    let legacy_app_asar_backup = asar_path
+        .as_ref()
+        .and_then(|p| p.parent())
+        .map(|res| asar_backup_path(&res.join("app.asar")).is_file())
+        .unwrap_or(false);
     let backup_exists = asar_path
         .as_ref()
         .map(|p| asar_backup_path(p).is_file())
-        .unwrap_or(false);
-    let can_patch_asar = asar_path.as_ref().map(|p| is_path_writable(p)).unwrap_or(false);
+        .unwrap_or(false)
+        || legacy_app_asar_backup;
     let is_zh = locale_override
         .as_deref()
         .map(|s| s.to_ascii_lowercase().starts_with("zh"))
         .unwrap_or(false);
 
     CodexLocalizationStatus {
-        enabled: is_zh || backup_exists,
+        enabled: is_zh,
         locale_override,
-        asar_path: asar_path.map(|p| p.to_string_lossy().to_string()),
-        asar_patched: backup_exists,
+        asar_path: asar_path.as_ref().map(|p| p.to_string_lossy().to_string()),
+        asar_patched: is_zh && (asar_path.is_some() || backup_exists),
         backup_exists,
-        can_patch_asar,
+        can_patch_asar: asar_path.is_some(),
     }
 }
 
@@ -1750,6 +1712,109 @@ pub async fn codex_download_and_install_desktop<R: Runtime>(
     }
 }
 
+async fn spawn_codex_desktop_process(
+    desktop_path: Option<&str>,
+    loc_enabled: bool,
+    extra_args: &[&str],
+) -> Result<(), String> {
+    let mut args: Vec<String> = extra_args.iter().map(|s| (*s).to_string()).collect();
+
+    #[cfg(target_os = "macos")]
+    {
+        if loc_enabled {
+            let debug_port = crate::codex_cdp_i18n::reserve_debug_port()
+                .map_err(|e| format!("初始化中文启动通道失败: {e}"))?;
+            crate::codex_cdp_i18n::start_service(debug_port, desktop_path.map(PathBuf::from));
+            args.push(format!("--remote-debugging-port={debug_port}"));
+            args.push(format!("--remote-allow-origins=http://127.0.0.1:{debug_port}"));
+            args.push("--lang=zh-CN".to_string());
+        } else {
+            crate::codex_cdp_i18n::stop_service();
+        }
+
+        let mut cmd = Command::new("open");
+        cmd.arg("-n");
+        if let Some(path) = desktop_path {
+            cmd.arg("-a").arg(path);
+        } else {
+            cmd.arg("-a").arg("Codex");
+        }
+        if loc_enabled {
+            cmd.env("LANG", "zh_CN.UTF-8")
+                .env("LC_ALL", "zh_CN.UTF-8");
+        }
+        if !args.is_empty() {
+            cmd.arg("--args");
+            for arg in &args {
+                cmd.arg(arg);
+            }
+        }
+        let status = cmd
+            .status()
+            .await
+            .map_err(|e| format!("启动 Codex Desktop 失败: {e}"))?;
+        if !status.success() {
+            if loc_enabled {
+                crate::codex_cdp_i18n::stop_service();
+            }
+            return Err("未能启动 Codex Desktop，请确认已安装".to_string());
+        }
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    {
+        let raw_path =
+            desktop_path.ok_or_else(|| "未检测到已安装的 Codex Desktop".to_string())?;
+        let target = windows_start_process_target(raw_path);
+        let is_shell_app = target.starts_with("shell:AppsFolder\\");
+
+        if loc_enabled && !is_shell_app {
+            let debug_port = crate::codex_cdp_i18n::reserve_debug_port()
+                .map_err(|e| format!("初始化中文启动通道失败: {e}"))?;
+            crate::codex_cdp_i18n::start_service(debug_port, Some(PathBuf::from(raw_path)));
+            args.push(format!("--remote-debugging-port={debug_port}"));
+            args.push(format!("--remote-allow-origins=http://127.0.0.1:{debug_port}"));
+            args.push("--lang=zh-CN".to_string());
+        } else if !loc_enabled {
+            crate::codex_cdp_i18n::stop_service();
+        }
+
+        let ps_script = if is_shell_app || args.is_empty() {
+            format!("Start-Process -FilePath '{}'", target.replace('\'', "''"))
+        } else {
+            let arg_list = args
+                .iter()
+                .map(|a| format!("'{}'", a.replace('\'', "''")))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!(
+                "Start-Process -FilePath '{}' -ArgumentList @({})",
+                target.replace('\'', "''"),
+                arg_list
+            )
+        };
+        let status = common::process::env::silent_command("powershell.exe")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script])
+            .status()
+            .await
+            .map_err(|e| format!("启动 Codex Desktop 失败: {e}"))?;
+        if !status.success() {
+            if loc_enabled && !is_shell_app {
+                crate::codex_cdp_i18n::stop_service();
+            }
+            return Err("未能启动 Codex Desktop，请确认已安装".to_string());
+        }
+        Ok(())
+    }
+
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        let _ = (desktop_path, loc_enabled, args);
+        Err("当前平台暂不支持启动 Codex Desktop".to_string())
+    }
+}
+
 #[tauri::command]
 pub async fn codex_launch_desktop() -> Result<String, String> {
     let desktop_scan = desktop_detection::scan_desktop_apps().await;
@@ -1757,70 +1822,21 @@ pub async fn codex_launch_desktop() -> Result<String, String> {
         .apps
         .get("codex-desktop")
         .filter(|a| a.installed);
+    let desktop_path = codex_entry
+        .and_then(|a| a.entry.as_ref())
+        .map(|e| e.path.as_str());
     let cfg = read_codex_config_summary();
-    let loc = inspect_localization_status(
-        codex_entry.and_then(|a| a.entry.as_ref()).map(|e| e.path.as_str()),
-        &cfg,
-    );
+    let loc = inspect_localization_status(desktop_path, &cfg);
 
-    #[cfg(target_os = "macos")]
+    if loc.enabled
+        && !crate::codex_cdp_i18n::runtime_status().active
+        && is_codex_desktop_running(desktop_path)
     {
-        let mut cmd = Command::new("open");
-        if let Some(path) = codex_entry
-            .and_then(|a| a.entry.as_ref())
-            .map(|e| e.path.as_str())
-        {
-            cmd.arg(path);
-        } else {
-            cmd.arg("-a").arg("Codex");
-        }
-        if loc.enabled {
-            cmd.env("LANG", "zh_CN.UTF-8")
-                .env("LC_ALL", "zh_CN.UTF-8")
-                .arg("--args")
-                .arg("--lang=zh-CN");
-        }
-        let status = cmd
-            .status()
-            .await
-            .map_err(|e| format!("启动 Codex Desktop 失败: {e}"))?;
-        if !status.success() {
-            return Err("未能启动 Codex Desktop，请确认已安装".to_string());
-        }
-        Ok("已启动 Codex Desktop".to_string())
+        let _ = codex_stop_desktop().await;
     }
 
-    #[cfg(windows)]
-    {
-        let target = codex_entry
-            .and_then(|a| a.entry.as_ref())
-            .map(|e| windows_start_process_target(&e.path))
-            .ok_or_else(|| "未检测到已安装的 Codex Desktop".to_string())?;
-        let mut cmd = common::process::env::silent_command("powershell.exe");
-        let ps_script = if loc.enabled && !target.starts_with("shell:AppsFolder\\") {
-            format!(
-                "Start-Process -FilePath '{}' -ArgumentList '--lang=zh-CN'",
-                target.replace('\'', "''")
-            )
-        } else {
-            format!("Start-Process -FilePath '{}'", target.replace('\'', "''"))
-        };
-        let status = cmd
-            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script])
-            .status()
-            .await
-            .map_err(|e| format!("启动 Codex Desktop 失败: {e}"))?;
-        if !status.success() {
-            return Err("未能启动 Codex Desktop".to_string());
-        }
-        Ok("已启动 Codex Desktop".to_string())
-    }
-
-    #[cfg(not(any(target_os = "macos", windows)))]
-    {
-        let _ = (codex_entry, loc);
-        Err("当前平台暂不支持启动 Codex Desktop".to_string())
-    }
+    spawn_codex_desktop_process(desktop_path, loc.enabled, &[]).await?;
+    Ok("已启动 Codex Desktop".to_string())
 }
 
 #[tauri::command]
@@ -1859,16 +1875,21 @@ pub async fn codex_stop_desktop() -> Result<String, String> {
 
     #[cfg(windows)]
     {
-        let _ = common::process::env::silent_command("taskkill")
-            .args(["/IM", "Codex.exe", "/T"])
-            .status()
-            .await;
-        tokio::time::sleep(Duration::from_millis(900)).await;
-        if is_codex_desktop_running(desktop_path.as_deref()) {
+        let images = windows_codex_image_names(desktop_path.as_deref());
+        for image in &images {
             let _ = common::process::env::silent_command("taskkill")
-                .args(["/F", "/IM", "Codex.exe", "/T"])
+                .args(["/IM", image, "/T"])
                 .status()
                 .await;
+        }
+        tokio::time::sleep(Duration::from_millis(900)).await;
+        if is_codex_desktop_running(desktop_path.as_deref()) {
+            for image in &images {
+                let _ = common::process::env::silent_command("taskkill")
+                    .args(["/F", "/IM", image, "/T"])
+                    .status()
+                    .await;
+            }
         }
     }
 
@@ -2374,167 +2395,33 @@ fn apply_relay_toml(
     })
 }
 
-/// Safe equal-length in-place patch for Codex Desktop's `app.asar` i18n feature-flag fallback.
-/// Because every replacement preserves exact byte length, ASAR header offsets remain 100% valid.
-fn patch_asar_i18n_bytes(bytes: &mut [u8]) -> usize {
-    const PATTERNS: &[(&[u8], &[u8])] = &[
-        (b"\"enable_i18n\",!1", b"\"enable_i18n\",!0"),
-        (b"'enable_i18n',!1", b"'enable_i18n',!0"),
-        (b"\"enable_i18n\":!1", b"\"enable_i18n\":!0"),
-        (b"enable_i18n:!1", b"enable_i18n:!0"),
-        (b"\"enable_i18n\",false", b"\"enable_i18n\",true "),
-        (b"'enable_i18n',false", b"'enable_i18n',true "),
-        (b"\"enable_i18n\":false", b"\"enable_i18n\":true "),
-        (b"enable_i18n:false", b"enable_i18n:true "),
-        (b"\"codex_i18n\",!1", b"\"codex_i18n\",!0"),
-        (b"'codex_i18n',!1", b"'codex_i18n',!0"),
-        (b"\"codex_i18n\":!1", b"\"codex_i18n\":!0"),
-        (b"\"codex_i18n\",false", b"\"codex_i18n\",true "),
-        (b"\"codex_i18n\":false", b"\"codex_i18n\":true "),
-        (b"\"desktop_i18n\",!1", b"\"desktop_i18n\",!0"),
-        (b"\"desktop_i18n\",false", b"\"desktop_i18n\",true "),
-    ];
-
-    let mut total_replaced = 0usize;
-    for (needle, replacement) in PATTERNS {
-        debug_assert_eq!(needle.len(), replacement.len());
-        if bytes.len() < needle.len() {
-            continue;
-        }
-        let mut idx = 0usize;
-        while idx + needle.len() <= bytes.len() {
-            if &bytes[idx..idx + needle.len()] == *needle {
-                bytes[idx..idx + needle.len()].copy_from_slice(replacement);
-                total_replaced += 1;
-                idx += needle.len();
-            } else {
-                idx += 1;
+#[cfg(any(windows, test))]
+fn windows_codex_image_names(desktop_path: Option<&str>) -> Vec<String> {
+    if let Some(raw) = desktop_path {
+        let lower = raw.to_ascii_lowercase();
+        if lower.ends_with(".exe") {
+            if let Some(name) = raw.rsplit(['\\', '/']).next().filter(|n| !n.is_empty()) {
+                return vec![name.to_string()];
             }
         }
     }
-    total_replaced
-}
-
-/// Computes Electron's ASAR header SHA-256 hex digest (header JSON bytes after the 16-byte pickle header).
-fn compute_asar_header_sha256(asar_bytes: &[u8]) -> Option<String> {
-    if asar_bytes.len() < 16 {
-        return None;
-    }
-    let header_json_len = u32::from_le_bytes(asar_bytes[12..16].try_into().ok()?) as usize;
-    let end = 16usize.checked_add(header_json_len)?;
-    if end > asar_bytes.len() {
-        return None;
-    }
-    let digest = Sha256::digest(&asar_bytes[16..end]);
-    Some(
-        digest
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>(),
-    )
-}
-
-#[cfg(target_os = "macos")]
-async fn refresh_macos_asar_integrity_and_sign(asar_path: &Path, asar_bytes: &[u8]) -> Result<Vec<String>> {
-    let mut notes = Vec::new();
-    let Some(app_bundle) = asar_path
-        .parent()
-        .and_then(Path::parent)
-        .and_then(Path::parent)
-    else {
-        return Ok(notes);
-    };
-
-    let info_plist = app_bundle.join("Contents").join("Info.plist");
-    if info_plist.is_file() {
-        let plist_bak = asar_backup_path(&info_plist);
-        if !plist_bak.is_file() {
-            let _ = std::fs::copy(&info_plist, &plist_bak);
-        }
-        if let Some(hash) = compute_asar_header_sha256(asar_bytes) {
-            let _ = Command::new("/usr/libexec/PlistBuddy")
-                .args([
-                    "-c",
-                    &format!("Set :ElectronAsarIntegrity:Resources/app.asar:hash {hash}"),
-                    info_plist.to_string_lossy().as_ref(),
-                ])
-                .status()
-                .await;
-            notes.push("已同步更新 Info.plist ASAR 完整性校验哈希".to_string());
-        }
-    }
-
-    let sign_status = Command::new("codesign")
-        .args([
-            "--force",
-            "--deep",
-            "--sign",
-            "-",
-            app_bundle.to_string_lossy().as_ref(),
-        ])
-        .status()
-        .await;
-    if sign_status.map(|s| s.success()).unwrap_or(false) {
-        notes.push("已完成本地 ad-hoc 重签名".to_string());
-    }
-
-    Ok(notes)
+    vec!["Codex.exe".to_string(), "ChatGPT.exe".to_string()]
 }
 
 fn update_global_state_locale(enable: bool) -> Result<String> {
     let codex_dir = codex_home_dir()?;
-    std::fs::create_dir_all(&codex_dir).context("创建 .codex 目录失败")?;
-    let state_path = codex_global_state_path()?;
-    let _ = backup_file_with_timestamp(&state_path, "i18n");
-
-    let mut root: Value = if state_path.is_file() {
-        let raw = std::fs::read_to_string(&state_path).unwrap_or_else(|_| "{}".to_string());
-        serde_json::from_str(&raw).unwrap_or_else(|_| serde_json::json!({}))
-    } else {
-        serde_json::json!({})
-    };
-
-    let obj = root
-        .as_object_mut()
-        .ok_or_else(|| anyhow!(".codex-global-state.json 根对象格式异常"))?;
-
-    if enable {
-        obj.insert(
-            "localeOverride".to_string(),
-            Value::String("zh-CN".to_string()),
-        );
-        let persisted = obj
-            .entry("electron-persisted-atom-state".to_string())
-            .or_insert_with(|| serde_json::json!({}));
-        if let Some(map) = persisted.as_object_mut() {
-            map.insert(
-                "localeOverride".to_string(),
-                Value::String("zh-CN".to_string()),
-            );
-        }
-    } else {
-        obj.remove("localeOverride");
-        if let Some(map) = obj
-            .get_mut("electron-persisted-atom-state")
-            .and_then(Value::as_object_mut)
-        {
-            map.remove("localeOverride");
-        }
-    }
-
-    let formatted = serde_json::to_string_pretty(&root)?;
-    std::fs::write(&state_path, formatted).context("写入 .codex-global-state.json 失败")?;
+    let _used_sqlite = crate::codex_global_state::write_locale_override(&codex_dir, enable)?;
     Ok(if enable {
-        "已写入 .codex-global-state.json 语言偏好 (localeOverride = zh-CN)".to_string()
+        "已写入桌面端简体中文语言偏好".to_string()
     } else {
-        "已清除 .codex-global-state.json 中的中文语言覆盖".to_string()
+        "已清除桌面端中文语言偏好".to_string()
     })
 }
 
 fn update_config_toml_locale(enable: bool) -> Result<String> {
     let config_path = codex_config_path()?;
     if !config_path.is_file() && !enable {
-        return Ok("未发现 config.toml 中的语言配置，无需清理".to_string());
+        return Ok("未发现历史语言配置，无需清理".to_string());
     }
     let _ = backup_file_with_timestamp(&config_path, "i18n");
     let existing = std::fs::read_to_string(&config_path).unwrap_or_default();
@@ -2543,7 +2430,7 @@ fn update_config_toml_locale(enable: bool) -> Result<String> {
     } else {
         existing
             .parse::<toml_edit::DocumentMut>()
-            .context("解析 config.toml 失败")?
+            .context("解析桌面端配置失败")?
     };
 
     if enable {
@@ -2558,12 +2445,54 @@ fn update_config_toml_locale(enable: bool) -> Result<String> {
         desktop.remove("locale_override");
     }
 
-    std::fs::write(&config_path, doc.to_string()).context("写入 config.toml 失败")?;
+    std::fs::write(&config_path, doc.to_string()).context("写入桌面端配置失败")?;
     Ok(if enable {
-        "已在 config.toml 中开启 [desktop] localeOverride = \"zh-CN\"".to_string()
+        "已同步开启中文显示偏好".to_string()
     } else {
-        "已从 config.toml 移除语言覆盖配置".to_string()
+        "已移除中文显示偏好".to_string()
     })
+}
+
+fn restore_legacy_asar_backup(asar_path: &Path, steps: &mut Vec<String>) -> Option<String> {
+    let mut candidates = vec![asar_path.to_path_buf()];
+    if let Some(parent) = asar_path.parent() {
+        let app_asar = parent.join("app.asar");
+        if app_asar != asar_path {
+            candidates.push(app_asar);
+        }
+    }
+
+    for target in candidates {
+        let backup_path = asar_backup_path(&target);
+        if !backup_path.is_file() {
+            continue;
+        }
+        if !is_path_writable(&target) {
+            return Some("检测到旧版安装包备份，但当前没有写回权限".to_string());
+        }
+        if std::fs::copy(&backup_path, &target).is_ok() {
+            let _ = std::fs::remove_file(&backup_path);
+            steps.push("已从旧版备份还原原版桌面端文件".to_string());
+        } else {
+            return Some("还原旧版备份失败，请确认已关闭 Codex Desktop".to_string());
+        }
+
+        #[cfg(target_os = "macos")]
+        if let Some(app_bundle) = target
+            .parent()
+            .and_then(Path::parent)
+            .and_then(Path::parent)
+        {
+            let info_plist = app_bundle.join("Contents").join("Info.plist");
+            let plist_bak = asar_backup_path(&info_plist);
+            if plist_bak.is_file() {
+                let _ = std::fs::copy(&plist_bak, &info_plist);
+                let _ = std::fs::remove_file(&plist_bak);
+                steps.push("已还原原版应用清单文件".to_string());
+            }
+        }
+    }
+    None
 }
 
 #[tauri::command]
@@ -2577,83 +2506,42 @@ pub async fn codex_set_localization(enable: bool) -> Result<LocalizationActionRe
         .apps
         .get("codex-desktop")
         .and_then(|a| a.entry.as_ref())
-        .map(|e| e.path.as_str());
+        .map(|e| e.path.clone());
 
-    let was_running = is_codex_desktop_running(desktop_path);
+    let was_running = is_codex_desktop_running(desktop_path.as_deref());
     if was_running {
         let _ = codex_stop_desktop().await;
-        steps.push("已先退出运行中的 Codex Desktop 进程".to_string());
+        steps.push("已先退出运行中的 Codex Desktop".to_string());
+    }
+    if !enable {
+        crate::codex_cdp_i18n::stop_service();
     }
 
     steps.push(update_global_state_locale(enable).map_err(|e| e.to_string())?);
     steps.push(update_config_toml_locale(enable).map_err(|e| e.to_string())?);
 
-    if let Some(asar_path) = find_codex_app_asar(desktop_path) {
-        let backup_path = asar_backup_path(&asar_path);
+    if let Some(ref desk_path) = desktop_path {
         if enable {
-            if !is_path_writable(&asar_path) {
-                warning = Some(format!(
-                    "已写入中文语言配置，但 {} 无写入权限（如在 /Applications 下请先复制到 ~/Applications 或使用管理员权限），启动时将自动携带 --lang=zh-CN。",
-                    asar_path.display()
-                ));
-            } else {
-                let mut bytes = std::fs::read(&asar_path)
-                    .map_err(|e| format!("读取 app.asar 失败: {e}"))?;
-                let replaced = patch_asar_i18n_bytes(&mut bytes);
-                if replaced > 0 {
-                    if !backup_path.is_file() {
-                        std::fs::copy(&asar_path, &backup_path)
-                            .map_err(|e| format!("备份原版 app.asar 失败: {e}"))?;
-                        steps.push(format!("已备份原版 app.asar 至 {}", backup_path.display()));
-                    }
-                    std::fs::write(&asar_path, &bytes)
-                        .map_err(|e| format!("写入汉化补丁失败: {e}"))?;
+            let scan_path = PathBuf::from(desk_path);
+            let scan_result = tokio::task::spawn_blocking(move || {
+                crate::codex_cdp_i18n::scan_i18n_chunk_paths(&scan_path)
+            })
+            .await;
+            match scan_result {
+                Ok(Ok(chunks)) if !chunks.is_empty() => {
                     asar_patched = true;
-                    steps.push(format!(
-                        "已对 app.asar 执行无损等长补丁（解锁 {replaced} 处内置中文门控开关）"
-                    ));
-                    #[cfg(target_os = "macos")]
-                    {
-                        if let Ok(mac_notes) =
-                            refresh_macos_asar_integrity_and_sign(&asar_path, &bytes).await
-                        {
-                            steps.extend(mac_notes);
-                        }
-                    }
-                } else {
-                    steps.push(
-                        "当前版本 app.asar 未命中旧版英文锁定开关，已通过官方 localeOverride + --lang=zh-CN 启用中文"
-                            .to_string(),
-                    );
+                    steps.push("已就绪无损中文启动模式，通过知行Ai 启动 Codex 即可生效".to_string());
+                }
+                _ => {
+                    asar_patched = find_codex_app_asar(Some(desk_path)).is_some();
+                    steps.push("已就绪中文启动模式，通过知行Ai 启动 Codex 时会自动启用中文界面".to_string());
                 }
             }
-        } else if backup_path.is_file() {
-            if is_path_writable(&asar_path) {
-                std::fs::copy(&backup_path, &asar_path)
-                    .map_err(|e| format!("还原原版 app.asar 失败: {e}"))?;
-                let _ = std::fs::remove_file(&backup_path);
-                steps.push("已从备份还原原版 app.asar".to_string());
-
-                #[cfg(target_os = "macos")]
-                if let Some(app_bundle) = asar_path
-                    .parent()
-                    .and_then(Path::parent)
-                    .and_then(Path::parent)
-                {
-                    let info_plist = app_bundle.join("Contents").join("Info.plist");
-                    let plist_bak = asar_backup_path(&info_plist);
-                    if plist_bak.is_file() {
-                        let _ = std::fs::copy(&plist_bak, &info_plist);
-                        let _ = std::fs::remove_file(&plist_bak);
-                        steps.push("已还原原版 Info.plist".to_string());
-                    }
-                }
-            } else {
-                warning = Some("原版 app.asar 备份存在，但当前没有写回权限".to_string());
-            }
+        } else if let Some(asar_path) = find_codex_app_asar(Some(desk_path)) {
+            warning = restore_legacy_asar_backup(&asar_path, &mut steps);
         }
-    } else {
-        steps.push("未检测到本机已安装的 Codex Desktop，仅更新了 ~/.codex 语言偏好（安装后即可生效）".to_string());
+    } else if enable {
+        steps.push("尚未检测到本机 Codex Desktop，已提前保存中文偏好，安装后启动即可生效".to_string());
     }
 
     Ok(LocalizationActionResult {
@@ -2896,58 +2784,12 @@ fn persist_quick_launch_settings(settings: &QuickLaunchSettings) -> Result<()> {
 }
 
 fn apply_quick_launch_global_state(settings: &QuickLaunchSettings) -> Result<Vec<String>> {
-    if !settings.lite_pet_mode && !settings.disable_trace_disk_write {
-        return Ok(Vec::new());
-    }
     let codex_dir = codex_home_dir()?;
-    std::fs::create_dir_all(&codex_dir)?;
-    let state_path = codex_global_state_path()?;
-    let mut root: Value = if state_path.is_file() {
-        let raw = std::fs::read_to_string(&state_path).unwrap_or_else(|_| "{}".to_string());
-        serde_json::from_str(&raw).unwrap_or_else(|_| serde_json::json!({}))
-    } else {
-        serde_json::json!({})
-    };
-
-    let Some(obj) = root.as_object_mut() else {
-        return Ok(Vec::new());
-    };
-
-    let mut applied = Vec::new();
-    let mut dirty = false;
-
-    if settings.lite_pet_mode {
-        if obj.get("electron-avatar-overlay-open").and_then(Value::as_bool) != Some(false) {
-            obj.insert("electron-avatar-overlay-open".to_string(), Value::Bool(false));
-            dirty = true;
-        }
-        applied.push("已开启精简宠物模式（跳过桌面宠物浮窗预加载）".to_string());
-    }
-
-    if settings.disable_trace_disk_write {
-        if obj.get("electron-desktop-otraces-sample-rate").and_then(Value::as_i64) != Some(0) {
-            obj.insert(
-                "electron-desktop-otraces-sample-rate".to_string(),
-                serde_json::json!(0),
-            );
-            dirty = true;
-        }
-        if obj.get("electron-internal-update-cdn-enabled").and_then(Value::as_bool) != Some(false) {
-            obj.insert(
-                "electron-internal-update-cdn-enabled".to_string(),
-                Value::Bool(false),
-            );
-            dirty = true;
-        }
-        applied.push("已关闭启动期 Trace 采样写盘与阻塞式更新 CDN 检测".to_string());
-    }
-
-    if dirty {
-        let formatted = serde_json::to_string_pretty(&root)?;
-        std::fs::write(&state_path, formatted)?;
-    }
-
-    Ok(applied)
+    crate::codex_global_state::write_quick_launch_flags(
+        &codex_dir,
+        settings.lite_pet_mode,
+        settings.disable_trace_disk_write,
+    )
 }
 
 fn clean_stale_codex_temp_files() -> (usize, u64) {
@@ -3092,68 +2934,14 @@ pub async fn codex_quick_launch_desktop(
     let cfg = read_codex_config_summary();
     let loc = inspect_localization_status(Some(&desktop_path), &cfg);
     let mut extra_args: Vec<&str> = vec!["--disable-background-timer-throttling"];
-    if loc.enabled {
-        extra_args.push("--lang=zh-CN");
-    }
     if settings.disable_gpu_rendering {
         extra_args.push("--disable-gpu");
         steps.push("已启用兼容渲染模式（--disable-gpu）".to_string());
     }
 
-    #[cfg(target_os = "macos")]
-    {
-        let mut cmd = Command::new("open");
-        cmd.arg(&desktop_path);
-        if loc.enabled {
-            cmd.env("LANG", "zh_CN.UTF-8")
-                .env("LC_ALL", "zh_CN.UTF-8");
-        }
-        if !extra_args.is_empty() {
-            cmd.arg("--args");
-            for arg in &extra_args {
-                cmd.arg(arg);
-            }
-        }
-        let status = cmd
-            .status()
-            .await
-            .map_err(|e| format!("快速启动 Codex Desktop 失败: {e}"))?;
-        if !status.success() {
-            return Err("拉起 Codex Desktop 失败，请确认应用完整可用".to_string());
-        }
-    }
+    spawn_codex_desktop_process(Some(&desktop_path), loc.enabled, &extra_args).await?;
 
-    #[cfg(windows)]
-    {
-        let launch_target = windows_start_process_target(&desktop_path);
-        let ps_script = if launch_target.starts_with("shell:AppsFolder\\") {
-            format!(
-                "Start-Process -FilePath '{}'",
-                launch_target.replace('\'', "''")
-            )
-        } else {
-            let arg_list = extra_args
-                .iter()
-                .map(|a| format!("'{}'", a.replace('\'', "''")))
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!(
-                "Start-Process -FilePath '{}' -ArgumentList @({})",
-                launch_target.replace('\'', "''"),
-                arg_list
-            )
-        };
-        let status = common::process::env::silent_command("powershell.exe")
-            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script])
-            .status()
-            .await
-            .map_err(|e| format!("快速启动 Codex Desktop 失败: {e}"))?;
-        if !status.success() {
-            return Err("拉起 Codex Desktop 失败".to_string());
-        }
-    }
-
-    steps.push(format!("已快速拉起 Codex Desktop ({desktop_path})"));
+    steps.push("已快速启动 Codex Desktop".to_string());
 
     Ok(QuickLaunchReport {
         app_path: desktop_path,
@@ -3226,15 +3014,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn equal_length_asar_patch_preserves_length_and_unlocks_gate() {
-        let mut sample = br#"const a = gate("enable_i18n",!1); const b = {enable_i18n:false};"#.to_vec();
-        let original_len = sample.len();
-        let count = patch_asar_i18n_bytes(&mut sample);
-        assert_eq!(count, 2);
-        assert_eq!(sample.len(), original_len);
+    fn windows_codex_image_names_handles_exe_and_app_id() {
         assert_eq!(
-            std::str::from_utf8(&sample).unwrap(),
-            r#"const a = gate("enable_i18n",!0); const b = {enable_i18n:true };"#
+            windows_codex_image_names(Some(r"C:\Program Files\OpenAI\ChatGPT.exe")),
+            vec!["ChatGPT.exe".to_string()]
+        );
+        assert_eq!(
+            windows_codex_image_names(Some(r"C:\Users\Alice\AppData\Local\Programs\Codex\Codex.exe")),
+            vec!["Codex.exe".to_string()]
+        );
+        assert_eq!(
+            windows_codex_image_names(Some("OpenAI.Codex_2p2nqsd0c76g0!App")),
+            vec!["Codex.exe".to_string(), "ChatGPT.exe".to_string()]
         );
     }
 

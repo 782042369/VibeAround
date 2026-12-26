@@ -171,6 +171,42 @@ fn is_macos_codex_desktop_bundle(app_path: &Path) -> bool {
 }
 
 async fn windows_application_entry(app_name: &str) -> Option<(String, String, String)> {
+    if app_name.eq_ignore_ascii_case("Codex") {
+        if let Some(path) = windows_application_candidate_paths(app_name)
+            .into_iter()
+            .find(|path| path.is_file())
+        {
+            return Some((
+                path.to_string_lossy().to_string(),
+                "windows_known_location".to_string(),
+                "Windows known location".to_string(),
+            ));
+        }
+
+        if let Some(store_exe) = windows_codex_store_executable().await {
+            return Some((
+                store_exe,
+                "windows_store_package".to_string(),
+                "Windows Store package".to_string(),
+            ));
+        }
+
+        for candidate_name in ["Codex", "ChatGPT"] {
+            if let Some(app_id) = windows_start_app_id(candidate_name).await {
+                if candidate_name.eq_ignore_ascii_case("Codex")
+                    || app_id.to_ascii_lowercase().contains("openai.codex")
+                {
+                    return Some((
+                        app_id,
+                        "windows_start_apps".to_string(),
+                        "Windows Start Apps".to_string(),
+                    ));
+                }
+            }
+        }
+        return None;
+    }
+
     if let Some(app_id) = windows_start_app_id(app_name).await {
         return Some((
             app_id,
@@ -191,6 +227,26 @@ async fn windows_application_entry(app_name: &str) -> Option<(String, String, St
     }
 
     None
+}
+
+async fn windows_codex_store_executable() -> Option<String> {
+    let script = "$pkg = Get-AppxPackage -Name 'OpenAI.Codex*' -ErrorAction SilentlyContinue | Sort-Object Version -Descending | Select-Object -First 1; if ($pkg -and $pkg.InstallLocation) { $pkg.InstallLocation }";
+    let install_location = command_stdout_line(
+        "powershell.exe",
+        &["-NoProfile", "-WindowStyle", "Hidden", "-Command", script],
+    )
+    .await?;
+    let root = PathBuf::from(install_location);
+    let candidates = [
+        root.join("app").join("ChatGPT.exe"),
+        root.join("app").join("Codex.exe"),
+        root.join("ChatGPT.exe"),
+        root.join("Codex.exe"),
+    ];
+    candidates
+        .into_iter()
+        .find(|p| p.is_file())
+        .map(|p| p.to_string_lossy().to_string())
 }
 
 fn windows_application_candidate_paths(app_name: &str) -> Vec<PathBuf> {
@@ -230,8 +286,27 @@ fn codex_windows_candidate_paths(localappdata: &Path) -> Vec<PathBuf> {
         localappdata
             .join("Programs")
             .join("Codex")
+            .join("ChatGPT.exe"),
+        localappdata
+            .join("Programs")
+            .join("Codex")
             .join("Codex.exe"),
-        localappdata.join("OpenAI").join("Codex").join("Codex.exe"),
+        localappdata
+            .join("OpenAI")
+            .join("Codex")
+            .join("ChatGPT.exe"),
+        localappdata
+            .join("OpenAI")
+            .join("Codex")
+            .join("Codex.exe"),
+        localappdata
+            .join("Programs")
+            .join("ChatGPT")
+            .join("ChatGPT.exe"),
+        localappdata
+            .join("OpenAI")
+            .join("ChatGPT")
+            .join("ChatGPT.exe"),
     ]
 }
 
@@ -366,11 +441,21 @@ mod tests {
     }
 
     #[test]
-    fn windows_codex_candidates_do_not_include_cli_bin_children() {
+    fn windows_codex_candidates_include_chatgpt_and_exclude_cli_bin() {
         let root = PathBuf::from(r"C:\Users\tester\AppData\Local");
-        assert!(!codex_windows_candidate_paths(&root)
+        let candidates = codex_windows_candidate_paths(&root);
+        assert!(!candidates
             .iter()
             .any(|path| windows_path_string(path).contains(r"OpenAI\Codex\bin")));
+        assert!(candidates.iter().any(|path| {
+            windows_path_string(path) == r"C:\Users\tester\AppData\Local\Programs\Codex\ChatGPT.exe"
+        }));
+        assert!(candidates.iter().any(|path| {
+            windows_path_string(path) == r"C:\Users\tester\AppData\Local\Programs\Codex\Codex.exe"
+        }));
+        assert!(candidates.iter().any(|path| {
+            windows_path_string(path) == r"C:\Users\tester\AppData\Local\OpenAI\ChatGPT\ChatGPT.exe"
+        }));
     }
 
     #[test]

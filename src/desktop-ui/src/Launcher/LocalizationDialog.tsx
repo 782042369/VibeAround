@@ -82,7 +82,7 @@ export function LocalizationDialog({
               Codex Desktop 一键汉化
             </DialogTitle>
             <DialogDescription className="text-[12px] text-[#64748b]">
-              自动配置简体中文语言偏好并解锁桌面端内置中文开关，支持随时无损还原原版。
+              自动配置简体中文语言偏好并在启动时启用完整中文界面，支持随时一键还原官方英文。
             </DialogDescription>
           </DialogHeader>
         </div>
@@ -110,7 +110,7 @@ export function LocalizationDialog({
                   : "rounded-full bg-[#f1f5f9] px-2.5 py-1 text-[11px] font-medium text-[#475569]"
               }
             >
-              {status?.asarPatched ? "已解锁内置语言包" : desktopInstalled ? "已检测到桌面端" : "仅配置偏好"}
+              {enabled ? "已开启中文" : desktopInstalled ? "已检测到桌面端" : "待安装桌面端"}
             </span>
           </div>
 
@@ -118,15 +118,10 @@ export function LocalizationDialog({
             <div className="flex items-start gap-2">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" />
               <div>
-                <span className="font-medium text-[#0f172a]">安全等长补丁 + 自动备份：</span>
-                写入 <code className="rounded bg-[#f1f5f9] px-1 py-0.5 text-[11px]">localeOverride = &quot;zh-CN&quot;</code>，并对 <code className="rounded bg-[#f1f5f9] px-1 py-0.5 text-[11px]">app.asar</code> 中的英文门控开关执行无损等长替换（首次自动留存 <code className="rounded bg-[#f1f5f9] px-1 py-0.5 text-[11px]">.vibewbz.bak</code> 原版备份）。
+                <span className="font-medium text-[#0f172a]">无损切换，不改动原版安装包：</span>
+                开启后会自动写入中文语言偏好；通过知行Ai 启动 Codex 桌面端时，会自动启用完整简体中文界面，Codex 自动更新后也无需重新处理，并支持随时一键还原官方英文。
               </div>
             </div>
-            {status?.asarPath && (
-              <div className="truncate font-mono text-[11px] text-[#64748b]">
-                目标文件：{status.asarPath}
-              </div>
-            )}
           </div>
 
           {error && (

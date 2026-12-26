@@ -3,7 +3,9 @@
 
 mod agent_detection;
 mod bundled_skills;
+mod codex_cdp_i18n;
 mod codex_extras;
+mod codex_global_state;
 mod codex_tools;
 mod desktop_detection;
 mod onboarding;
