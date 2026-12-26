@@ -170,7 +170,7 @@ def main():
                     url_records.append({"file": p, "url": remote_url})
                 print(f"✅ 已出片：{p}")
                 if remote_url:
-                    print(f"   🔗 公网直链（供 05 数字人 sdj-2.5 直接引用）：{remote_url}")
+                    print(f"   🔗 公网直链（供 05 数字人 sdj-2.0-mini 直接引用）：{remote_url}")
             except Exception as e:
                 print(f"⚠️ 单张出图重试提示：{e}", file=sys.stderr)
 

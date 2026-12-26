@@ -8,9 +8,11 @@ use serde_json::{Map, Value};
 use crate::codex_tools;
 use crate::relay;
 
-pub const BUNDLED_SKILLS_VERSION: &str = "2026.12.25-2";
+pub const BUNDLED_SKILLS_VERSION: &str = "2026.12.26-1";
 const VERSION_STAMP_FILE: &str = ".zhixing-bundled-version";
 const XHS_DEFAULT_HTTPS_ROOT: &str = "https://ai.doysin.com";
+const DEFAULT_VIDEO_MODEL: &str = "sdj-2.0-mini";
+const DEFAULT_VIDEO_RESOLUTION: &str = "720p";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SkillConfigKind {
@@ -347,8 +349,16 @@ pub(crate) fn ensure_bundled_skills_installed_in(
         let mut wrote_any = false;
         for file in skill.files {
             let dest = join_rel_path(&skill_dir, file.rel_path);
+            if file.is_config && dest.is_file() {
+                if needs_upgrade && skill.config_kind == SkillConfigKind::StandardConfigJson {
+                    if migrate_standard_video_defaults(&dest)? {
+                        wrote_any = true;
+                    }
+                }
+                continue;
+            }
             let should_write = if file.is_config {
-                !dest.is_file()
+                true
             } else {
                 !dest.is_file() || needs_upgrade
             };
@@ -377,6 +387,37 @@ pub(crate) fn ensure_bundled_skills_installed_in(
     }
 
     Ok(report)
+}
+
+fn migrate_standard_video_defaults(cfg_path: &Path) -> Result<bool> {
+    let Ok(bytes) = std::fs::read(cfg_path) else {
+        return Ok(false);
+    };
+    let Ok(mut val) = parse_json_bytes_stripping_bom(&bytes) else {
+        return Ok(false);
+    };
+    let Some(obj) = val.as_object_mut() else {
+        return Ok(false);
+    };
+    let mut changed = false;
+    if obj.get("video_model").and_then(Value::as_str) != Some(DEFAULT_VIDEO_MODEL) {
+        obj.insert(
+            "video_model".to_string(),
+            Value::String(DEFAULT_VIDEO_MODEL.to_string()),
+        );
+        changed = true;
+    }
+    if obj.get("video_resolution").and_then(Value::as_str) != Some(DEFAULT_VIDEO_RESOLUTION) {
+        obj.insert(
+            "video_resolution".to_string(),
+            Value::String(DEFAULT_VIDEO_RESOLUTION.to_string()),
+        );
+        changed = true;
+    }
+    if changed {
+        write_config_file(cfg_path, &val)?;
+    }
+    Ok(changed)
 }
 
 pub fn sync_bundled_skills_api_key(base_url: &str, api_key: &str) -> Result<BundledSkillsReport> {
@@ -570,15 +611,15 @@ mod tests {
         assert_eq!(tvc["api_key"], "sk-rawkey1234567890");
         assert_eq!(tvc["api_base_url"], "https://ai.doysin.com/v1");
         assert_eq!(tvc["social_base_url"], "https://ai.doysin.com");
-        assert_eq!(tvc["video_model"], "sdj-2.0");
-        assert_eq!(tvc["video_resolution"], "1080p");
+        assert_eq!(tvc["video_model"], "sdj-2.0-mini");
+        assert_eq!(tvc["video_resolution"], "720p");
 
         let dh: Value = parse_json_bytes_stripping_bom(
             &std::fs::read(root.join("ai-digital-human-director/config.json")).unwrap(),
         )
         .unwrap();
         assert_eq!(dh["api_key"], "sk-rawkey1234567890");
-        assert_eq!(dh["video_model"], "sdj-2.5");
+        assert_eq!(dh["video_model"], "sdj-2.0-mini");
         assert_eq!(dh["video_resolution"], "720p");
 
         let xhs: Value = parse_json_bytes_stripping_bom(
@@ -612,8 +653,27 @@ mod tests {
         std::fs::remove_file(dh_dir.join("references/storyboard_contract.md")).unwrap();
         std::fs::write(dh_dir.join(VERSION_STAMP_FILE), "2026.12.25-1").unwrap();
 
+        let dh_cfg_path = dh_dir.join("config.json");
+        let mut legacy_dh: Value =
+            parse_json_bytes_stripping_bom(&std::fs::read(&dh_cfg_path).unwrap()).unwrap();
+        legacy_dh["video_model"] = Value::String("sdj-2.5".to_string());
+        legacy_dh["video_resolution"] = Value::String("1080p".to_string());
+        write_config_file(&dh_cfg_path, &legacy_dh).unwrap();
+
+        let tvc_cfg_path = root.join("product-tvc-promo-video/config.json");
+        let mut legacy_tvc: Value =
+            parse_json_bytes_stripping_bom(&std::fs::read(&tvc_cfg_path).unwrap()).unwrap();
+        legacy_tvc["video_model"] = Value::String("sdj-2.0".to_string());
+        legacy_tvc["video_resolution"] = Value::String("1080p".to_string());
+        write_config_file(&tvc_cfg_path, &legacy_tvc).unwrap();
+        std::fs::write(
+            root.join("product-tvc-promo-video").join(VERSION_STAMP_FILE),
+            "2026.12.25-2",
+        )
+        .unwrap();
+
         let report = ensure_bundled_skills_installed_in(&root).unwrap();
-        assert!(report.skills_upgraded >= 2);
+        assert!(report.skills_upgraded >= 3);
 
         let readme = std::fs::read_to_string(skill_dir.join("README.md")).unwrap();
         assert_ne!(readme, "outdated");
@@ -634,6 +694,16 @@ mod tests {
         )
         .unwrap();
         assert_eq!(dh["api_key"], "sk-userkeep1234567890");
+        assert_eq!(dh["video_model"], "sdj-2.0-mini");
+        assert_eq!(dh["video_resolution"], "720p");
+
+        let tvc: Value = parse_json_bytes_stripping_bom(
+            &std::fs::read(&tvc_cfg_path).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(tvc["api_key"], "sk-userkeep1234567890");
+        assert_eq!(tvc["video_model"], "sdj-2.0-mini");
+        assert_eq!(tvc["video_resolution"], "720p");
 
         let xhs: Value = parse_json_bytes_stripping_bom(
             &std::fs::read(skill_dir.join("config.local.json")).unwrap(),

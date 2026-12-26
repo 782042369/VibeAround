@@ -175,7 +175,7 @@ def run_local_compose(args, cfg):
 def run_api_generate(args, cfg):
     base_url = str(cfg.get("api_base_url", "https://ai.doysin.com/v1")).rstrip("/")
     api_key = str(cfg.get("api_key", "")).strip()
-    model = args.model or cfg.get("video_model", "sdj-2.5")
+    model = args.model or cfg.get("video_model", "sdj-2.0-mini")
     endpoint = cfg.get("video_endpoint", "/videos")
     if not endpoint.startswith("/"):
         endpoint = "/" + endpoint
@@ -278,12 +278,12 @@ def main():
     parser.add_argument("--audio", help="可选：已有配音/数字人音频文件路径")
     parser.add_argument("--voice", default="", help="edge-tts 中文音色，默认读取 config.json")
     parser.add_argument("--prompt", default="", help="api 模式下的视频分镜提示词")
-    parser.add_argument("--model", default="", help="api 模式下的视频模型名（默认 sdj-2.5）")
+    parser.add_argument("--model", default="", help="api 模式下的视频模型名（默认 sdj-2.0-mini）")
     parser.add_argument("--ratio", default="9:16", help="api 模式画幅（默认 9:16 竖屏）")
-    parser.add_argument("--duration", type=int, default=15, help="api 模式视频时长秒数（sdj-2.5 支持 4~30 秒）")
+    parser.add_argument("--duration", type=int, default=15, help="api 模式视频时长秒数（sdj-2.0-mini 支持 4~15 秒）")
     parser.add_argument("--first-frame-url", default="", help="可选：单首帧公网图片 URL（与 --ref-images 互斥）")
-    parser.add_argument("--ref-images", nargs="*", default=[], help="可选：多张公网参考图 URL（如 04 摄影师产出的 urls.json 里的直链，sdj-2.5 最多 30 张）")
-    parser.add_argument("--ref-audios", nargs="*", default=[], help="可选：本人音色参考音频公网 URL（sdj-2.5 最多 10 条）")
+    parser.add_argument("--ref-images", nargs="*", default=[], help="可选：多张公网参考图 URL（如 04 摄影师产出的 urls.json 里的直链，sdj-2.0-mini 最多 30 张）")
+    parser.add_argument("--ref-audios", nargs="*", default=[], help="可选：本人音色参考音频公网 URL（sdj-2.0-mini 最多 10 条）")
     parser.add_argument("--output", help="自定义输出 MP4 路径")
     args = parser.parse_args()
 

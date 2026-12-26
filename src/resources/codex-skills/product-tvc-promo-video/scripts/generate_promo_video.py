@@ -6,8 +6,8 @@
   第 1 阶段【图片模型】：调用 https://ai.doysin.com/v1/images/edits（带产品图）或 /v1/images/generations
      使用 nano-banana-3 (¥0.15/张, 2K) 并发生成 10~12 张 16:9 锁产品外观的高定剧照，并保留公网直链 data[0].url
   第 2 阶段【视频模型】：将第 1 阶段返回的公网直链作为 first_frame，调用 POST https://ai.doysin.com/v1/videos
-     使用 sdj-2.0 / sdj-2.5 / sdj-2.0-mini 并发图生视频，轮询 GET /v1/videos/{task_id} 并下载 MP4
-  第 3 阶段【高燃快剪】：FFmpeg 自动跳过前 0.4s 起步帧、按 cut_sec (2.0~2.8s) 卡点拼接 1080p 商业大片 MP4
+     使用 sdj-2.0-mini 并发图生视频（默认 720p），轮询 GET /v1/videos/{task_id} 并下载 MP4
+  第 3 阶段【高燃快剪】：FFmpeg 自动跳过前 0.4s 起步帧、按 cut_sec (2.0~2.8s) 卡点拼接 720p 商业大片 MP4
      （内置单镜容错：个别镜头排队超时自动切该镜已生成的高清剧照缓推兜底，绝不整片报错！）
 
 用法示例：
@@ -45,9 +45,9 @@ def load_config():
         "api_key": os.environ.get("DOYSIN_API_KEY", ""),
         "image_model": "nano-banana-3",
         "image_size": "2K",
-        "video_model": "sdj-2.0",
+        "video_model": "sdj-2.0-mini",
         "video_endpoint": "/videos",
-        "video_resolution": "1080p",
+        "video_resolution": "720p",
         "output_dir_name": "AI实战营成品",
     }, None
 
@@ -201,11 +201,11 @@ def generate_video_clip(shot, remote_img_url, cfg, out_dir, ratio="16:9", poll_t
     clip_path = out_dir / "clips" / f"clip_{idx:02d}.mp4"
     base_url = cfg["api_base_url"].rstrip("/")
     api_key = cfg["api_key"]
-    model = cfg.get("video_model", "sdj-2.0")
+    model = cfg.get("video_model", "sdj-2.0-mini")
     endpoint = cfg.get("video_endpoint", "/videos")
     if not endpoint.startswith("/"):
         endpoint = "/" + endpoint
-    resolution = cfg.get("video_resolution", "1080p")
+    resolution = cfg.get("video_resolution", "720p")
 
     duration = max(4, min(15, int(shot.get("duration_sec", 5))))
     payload = {
@@ -258,18 +258,19 @@ def generate_video_clip(shot, remote_img_url, cfg, out_dir, ratio="16:9", poll_t
     return idx, clip_path, "video_model"
 
 
-def assemble_final_mp4(ordered_items, out_dir, topic, bgm_path=None):
+def assemble_final_mp4(ordered_items, out_dir, topic, bgm_path=None, resolution="720p"):
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         print("[WARN] 未安装 ffmpeg，跳过自动合片；所有单镜视频片段已保存在 clips/ 目录。")
         return None
 
+    target_w, target_h = (1920, 1080) if str(resolution).lower() == "1080p" else (1280, 720)
     norm_clips = []
     for i, (shot, cp, mode) in enumerate(ordered_items, start=1):
         norm = out_dir / "clips" / f"norm_{i:02d}.mp4"
         cut_sec = float(shot.get("cut_sec", 2.4))
         trim_start = float(shot.get("trim_start", 0.4)) if mode == "video_model" else 0.0
-        vf = "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30,format=yuv420p"
+        vf = f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase,crop={target_w}:{target_h},fps=30,format=yuv420p"
         cmd = [ffmpeg, "-y"]
         if trim_start > 0:
             cmd += ["-ss", f"{trim_start:.2f}"]
@@ -376,8 +377,11 @@ def main():
     ]
 
     # Stage 3: Beat-Cut Trim & Assemble Final MP4
-    print("\n[第 3/3 步] 正在自动掐头去尾高燃快剪（每镜 2.0~2.8s）并拼接 1080p 商业大片...")
-    final_mp4 = assemble_final_mp4(ordered_items, out_dir, args.topic, args.bgm or None)
+    video_resolution = cfg.get("video_resolution", "720p")
+    print(f"\n[第 3/3 步] 正在自动掐头去尾高燃快剪（每镜 2.0~2.8s）并拼接 {video_resolution} 商业大片...")
+    final_mp4 = assemble_final_mp4(
+        ordered_items, out_dir, args.topic, args.bgm or None, resolution=video_resolution
+    )
 
     manifest = {
         "topic": args.topic,
