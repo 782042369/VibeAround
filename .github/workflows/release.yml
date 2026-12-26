@@ -126,21 +126,13 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-  build-macos:
-    name: Build macOS ${{ matrix.arch }}
+  build-macos-universal:
+    name: Build macOS universal
     needs: frontend
-    runs-on: macos-15
-    timeout-minutes: 25
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     env:
       CARGO_INCREMENTAL: "0"
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: arm64
-            target: aarch64-apple-darwin
-          - arch: x64
-            target: x86_64-apple-darwin
 
     steps:
       - name: Checkout
@@ -154,13 +146,13 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
 
       - name: Cache Rust
         uses: swatinem/rust-cache@v2
         with:
           workspaces: src -> target
-          key: macos-${{ matrix.arch }}
+          key: macos-universal-intel
           save-if: true
           cache-on-failure: true
 
@@ -173,76 +165,22 @@ jobs:
           name: desktop-ui-dist
           path: src/desktop-ui/dist
 
-      - name: Build macOS app bundle
+      - name: Build universal app and DMG
         shell: bash
         run: |
           set -euo pipefail
           printf '{"build":{"beforeBuildCommand":""}}\n' > ci-override.json
-          bun run --cwd src/desktop tauri build --target "${{ matrix.target }}" --bundles app --config "${PWD}/ci-override.json"
-
-      - name: Pack macOS arm64 app
-        if: matrix.arch == 'arm64'
-        shell: bash
-        run: |
-          set -euo pipefail
-          tar -C "src/target/${{ matrix.target }}/release/bundle/macos" -cf macos-arm64-app.tar "知行Ai.app"
-
-      - name: Upload macOS arm64 app
-        if: matrix.arch == 'arm64'
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-arm64-app
-          path: macos-arm64-app.tar
-          compression-level: 0
-          if-no-files-found: error
-
-      - name: Upload macOS x64 binary
-        if: matrix.arch == 'x64'
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-x64-bin
-          path: src/target/${{ matrix.target }}/release/bundle/macos/知行Ai.app/Contents/MacOS/vibewbz-desktop
-          compression-level: 0
-          if-no-files-found: error
-
-  package-macos-universal:
-    name: Package macOS universal DMG
-    needs:
-      - frontend
-      - build-macos
-    runs-on: macos-15
-    timeout-minutes: 10
-
-    steps:
-      - name: Download macOS arm64 app
-        uses: actions/download-artifact@v4
-        with:
-          name: macos-arm64-app
-          path: stage
-
-      - name: Download macOS x64 binary
-        uses: actions/download-artifact@v4
-        with:
-          name: macos-x64-bin
-          path: stage
-
-      - name: Merge universal binary and create DMG
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dmg-stage
-          tar -xf stage/macos-arm64-app.tar -C dmg-stage
-          APP="dmg-stage/知行Ai.app"
-          BIN="${APP}/Contents/MacOS/vibewbz-desktop"
-          cp "${BIN}" stage/vibewbz-desktop-arm64
-          chmod +x stage/vibewbz-desktop
-          lipo -create stage/vibewbz-desktop-arm64 stage/vibewbz-desktop -output "${BIN}"
-          chmod +x "${BIN}"
+          bun run --cwd src/desktop tauri build --target universal-apple-darwin --bundles app --config "${PWD}/ci-override.json"
+          APP_SRC="src/target/universal-apple-darwin/release/bundle/macos/知行Ai.app"
+          BIN="${APP_SRC}/Contents/MacOS/vibewbz-desktop"
           ARCHS="$(lipo -info "${BIN}")"
           echo "${ARCHS}"
           echo "${ARCHS}" | grep -q "arm64"
           echo "${ARCHS}" | grep -q "x86_64"
-          codesign --force --deep --sign - "${APP}"
+          rm -rf dmg-stage
+          mkdir -p dmg-stage
+          ditto "${APP_SRC}" "dmg-stage/知行Ai.app"
+          codesign --force --deep --sign - "dmg-stage/知行Ai.app"
           ln -s /Applications dmg-stage/Applications
           hdiutil create -volname "知行Ai" -srcfolder dmg-stage -ov -format UDZO VibeWbz_macos-universal.dmg
 
@@ -255,11 +193,11 @@ jobs:
           if-no-files-found: error
 
   publish-release:
-    name: Publish draft release
+    name: Publish release
     needs:
       - frontend
       - build-windows-x64
-      - package-macos-universal
+      - build-macos-universal
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
