@@ -1,0 +1,133 @@
+name: Cache Warmup
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 18 */5 * *"
+  push:
+    branches:
+      - main
+    paths:
+      - "src/Cargo.toml"
+      - "src/Cargo.lock"
+      - "src/core/**"
+      - "src/server/**"
+      - "src/desktop/Cargo.toml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cache-warmup-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  warmup-windows-x64:
+    name: Warmup Windows x64 cache
+    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, 'chore(release):') && !startsWith(github.event.head_commit.message, 'chore(landing):'))
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      CARGO_INCREMENTAL: "0"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Restore git file timestamps
+        run: node src/scripts/restore-git-mtime.mjs
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Cache Bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('src/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src -> target
+          shared-key: windows-x64-build-windows-x64
+          cache-workspace-crates: true
+          save-if: true
+          cache-on-failure: true
+
+      - name: Install frontend dependencies
+        run: bun install --cwd src --frozen-lockfile
+
+      - name: Warm Rust release cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p src/desktop-ui/dist
+          printf '<!doctype html>\n' > src/desktop-ui/dist/index.html
+          printf '{"build":{"beforeBuildCommand":""}}\n' > ci-override.json
+          bun run --cwd src/desktop tauri build --no-bundle --config "${PWD}/ci-override.json"
+          rm -rf src/target/universal-apple-darwin src/target/*/release/bundle src/target/release/bundle src/desktop-ui/dist ci-override.json
+
+  warmup-macos-universal:
+    name: Warmup macOS universal cache
+    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, 'chore(release):') && !startsWith(github.event.head_commit.message, 'chore(landing):'))
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: "0"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Restore git file timestamps
+        run: node src/scripts/restore-git-mtime.mjs
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Cache Bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('src/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
+
+      - name: Cache Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src -> target
+          shared-key: macos-universal-intel-build-macos-universal
+          cache-workspace-crates: true
+          save-if: true
+          cache-on-failure: true
+
+      - name: Install frontend dependencies
+        run: bun install --cwd src --frozen-lockfile
+
+      - name: Warm Rust release cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p src/desktop-ui/dist
+          printf '<!doctype html>\n' > src/desktop-ui/dist/index.html
+          printf '{"build":{"beforeBuildCommand":""}}\n' > ci-override.json
+          bun run --cwd src/desktop tauri build --target universal-apple-darwin --no-bundle --config "${PWD}/ci-override.json"
+          rm -rf src/target/universal-apple-darwin src/target/*/release/bundle src/target/release/bundle src/desktop-ui/dist ci-override.json

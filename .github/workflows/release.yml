@@ -78,11 +78,23 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Restore git file timestamps
+        run: node src/scripts/restore-git-mtime.mjs
 
       - name: Install Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
+
+      - name: Cache Bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('src/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -91,7 +103,8 @@ jobs:
         uses: swatinem/rust-cache@v2
         with:
           workspaces: src -> target
-          key: windows-x64
+          shared-key: windows-x64-build-windows-x64
+          cache-workspace-crates: true
           save-if: true
           cache-on-failure: true
 
@@ -126,6 +139,10 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+      - name: Clean bundle outputs before cache save
+        shell: bash
+        run: rm -rf src/target/release/bundle ci-override.json
+
   build-macos-universal:
     name: Build macOS universal
     needs: frontend
@@ -137,11 +154,23 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Restore git file timestamps
+        run: node src/scripts/restore-git-mtime.mjs
 
       - name: Install Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
+
+      - name: Cache Bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('src/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -152,7 +181,8 @@ jobs:
         uses: swatinem/rust-cache@v2
         with:
           workspaces: src -> target
-          key: macos-universal-intel
+          shared-key: macos-universal-intel-build-macos-universal
+          cache-workspace-crates: true
           save-if: true
           cache-on-failure: true
 
@@ -191,6 +221,10 @@ jobs:
           path: VibeWbz_macos-universal.dmg
           compression-level: 0
           if-no-files-found: error
+
+      - name: Clean bundle outputs before cache save
+        shell: bash
+        run: rm -rf src/target/universal-apple-darwin src/target/*/release/bundle dmg-stage ci-override.json
 
   publish-release:
     name: Publish release
