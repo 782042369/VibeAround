@@ -5,3 +5,7 @@ members = [
     "server",
     "desktop",
 ]
+
+[profile.release]
+debug = false
+strip = "symbols"

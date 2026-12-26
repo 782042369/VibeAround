@@ -9,26 +9,75 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
 jobs:
-  build-desktop:
-    name: Build ${{ matrix.name }}
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Windows x64
-            runner: windows-latest
-            args: --bundles nsis
-          - name: macOS universal
-            runner: macos-15
-            args: --target universal-apple-darwin --bundles dmg
+  frontend:
+    name: Build frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          submodules: recursive
+          bun-version: latest
+
+      - name: Cache Bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('src/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install frontend dependencies
+        run: bun install --cwd src --frozen-lockfile
+
+      - name: Resolve release metadata
+        id: meta
+        shell: bash
+        run: |
+          VERSION="$(node -p "require('./src/desktop/package.json').version")"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="v${VERSION}"
+          fi
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+
+      - name: Build desktop-ui
+        run: |
+          node src/scripts/link-sdk.mjs --mode=release
+          bun run --cwd src/desktop-ui build
+
+      - name: Upload frontend dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-ui-dist
+          path: src/desktop-ui/dist
+          compression-level: 0
+          if-no-files-found: error
+
+  build-windows-x64:
+    name: Build Windows x64
+    needs: frontend
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      CARGO_INCREMENTAL: "0"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
 
       - name: Install Bun
         uses: oven-sh/setup-bun@v2
@@ -38,82 +87,215 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Install macOS universal Rust targets
-        if: runner.os == 'macOS'
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Cache Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src -> target
+          key: windows-x64
+          save-if: true
+          cache-on-failure: true
+
+      - name: Install frontend dependencies
+        run: bun install --cwd src --frozen-lockfile
+
+      - name: Download frontend dist
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-ui-dist
+          path: src/desktop-ui/dist
+
+      - name: Build NSIS installer
+        shell: bash
+        run: |
+          printf '{"build":{"beforeBuildCommand":""}}\n' > ci-override.json
+          bun run --cwd src/desktop tauri build --bundles nsis --config "${PWD}/ci-override.json"
+
+      - name: Stage Windows installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          INSTALLER="$(find src/target/release/bundle/nsis -maxdepth 1 -name '*_x64-setup.exe' | head -n 1)"
+          test -n "${INSTALLER}"
+          cp "${INSTALLER}" VibeWbz_windows-x64-installer-nsis.exe
+
+      - name: Upload Windows installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-installer
+          path: VibeWbz_windows-x64-installer-nsis.exe
+          compression-level: 0
+          if-no-files-found: error
+
+  build-macos:
+    name: Build macOS ${{ matrix.arch }}
+    needs: frontend
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      CARGO_INCREMENTAL: "0"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            target: aarch64-apple-darwin
+          - arch: x64
+            target: x86_64-apple-darwin
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
 
       - name: Cache Rust
         uses: swatinem/rust-cache@v2
         with:
           workspaces: src -> target
+          key: macos-${{ matrix.arch }}
+          save-if: true
+          cache-on-failure: true
 
       - name: Install frontend dependencies
         run: bun install --cwd src --frozen-lockfile
 
-      - name: Resolve release metadata
-        id: release
+      - name: Download frontend dist
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-ui-dist
+          path: src/desktop-ui/dist
+
+      - name: Build macOS app bundle
         shell: bash
         run: |
-          VERSION="$(node -p "require('./src/desktop/package.json').version")"
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            TAG="${GITHUB_REF_NAME}"
-          else
-            TAG="v${VERSION}"
-          fi
-          ARGS="${{ matrix.args }}"
-          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
-          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
-          echo "args=${ARGS}" >> "${GITHUB_OUTPUT}"
+          set -euo pipefail
+          printf '{"build":{"beforeBuildCommand":""}}\n' > ci-override.json
+          bun run --cwd src/desktop tauri build --target "${{ matrix.target }}" --bundles app --config "${PWD}/ci-override.json"
 
-      - name: Build and upload release assets
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Pack macOS arm64 app
+        if: matrix.arch == 'arm64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -C "src/target/${{ matrix.target }}/release/bundle/macos" -cf macos-arm64-app.tar "知行Ai.app"
+
+      - name: Upload macOS arm64 app
+        if: matrix.arch == 'arm64'
+        uses: actions/upload-artifact@v4
         with:
-          projectPath: src/desktop
-          tauriScript: bun tauri
-          tagName: ${{ steps.release.outputs.tag }}
-          releaseName: 知行Ai ${{ steps.release.outputs.tag }}
-          releaseBody: |
-            知行Ai desktop release.
+          name: macos-arm64-app
+          path: macos-arm64-app.tar
+          compression-level: 0
+          if-no-files-found: error
 
-            Assets built by GitHub Actions:
-            - Windows x64 installer
-            - One universal macOS DMG for Apple Silicon and Intel
-          releaseDraft: true
-          prerelease: false
-          args: ${{ steps.release.outputs.args }}
+      - name: Upload macOS x64 binary
+        if: matrix.arch == 'x64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-x64-bin
+          path: src/target/${{ matrix.target }}/release/bundle/macos/知行Ai.app/Contents/MacOS/vibewbz-desktop
+          compression-level: 0
+          if-no-files-found: error
 
-      - name: Normalize release asset names
+  package-macos-universal:
+    name: Package macOS universal DMG
+    needs:
+      - frontend
+      - build-macos
+    runs-on: macos-15
+    timeout-minutes: 10
+
+    steps:
+      - name: Download macOS arm64 app
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-arm64-app
+          path: stage
+
+      - name: Download macOS x64 binary
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-x64-bin
+          path: stage
+
+      - name: Merge universal binary and create DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dmg-stage
+          tar -xf stage/macos-arm64-app.tar -C dmg-stage
+          APP="dmg-stage/知行Ai.app"
+          BIN="${APP}/Contents/MacOS/vibewbz-desktop"
+          cp "${BIN}" stage/vibewbz-desktop-arm64
+          chmod +x stage/vibewbz-desktop
+          lipo -create stage/vibewbz-desktop-arm64 stage/vibewbz-desktop -output "${BIN}"
+          chmod +x "${BIN}"
+          ARCHS="$(lipo -info "${BIN}")"
+          echo "${ARCHS}"
+          echo "${ARCHS}" | grep -q "arm64"
+          echo "${ARCHS}" | grep -q "x86_64"
+          codesign --force --deep --sign - "${APP}"
+          ln -s /Applications dmg-stage/Applications
+          hdiutil create -volname "知行Ai" -srcfolder dmg-stage -ov -format UDZO VibeWbz_macos-universal.dmg
+
+      - name: Upload macOS universal DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-universal-dmg
+          path: VibeWbz_macos-universal.dmg
+          compression-level: 0
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish draft release
+    needs:
+      - frontend
+      - build-windows-x64
+      - package-macos-universal
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Download Windows installer
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-x64-installer
+          path: release-assets
+
+      - name: Download macOS universal DMG
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-universal-dmg
+          path: release-assets
+
+      - name: Create draft release and upload assets
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.release.outputs.tag }}
-          VERSION: ${{ steps.release.outputs.version }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TAG: ${{ needs.frontend.outputs.tag }}
         run: |
           set -euo pipefail
-          rename_asset_by_suffix() {
-            local suffix="$1"
-            local to="$2"
-            local api_url
-            local existing_api_url
-            api_url="$(gh release view "${TAG}" --json assets --jq ".assets[] | select((.name | endswith(\"${suffix}\")) and .name != \"${to}\") | .apiUrl" | head -n 1 || true)"
-            if [ -z "${api_url}" ]; then
-              return 0
-            fi
-            existing_api_url="$(gh release view "${TAG}" --json assets --jq ".assets[] | select(.name == \"${to}\") | .apiUrl" || true)"
-            if [ -n "${existing_api_url}" ] && [ "${existing_api_url}" != "${api_url}" ]; then
-              gh api --method DELETE "${existing_api_url}"
-            fi
-            gh api \
-              --method PATCH \
-              -H "Accept: application/vnd.github+json" \
-              "${api_url}" \
-              -f "name=${to}" >/dev/null
-          }
-
-          if [ "${RUNNER_OS}" = "Windows" ]; then
-            rename_asset_by_suffix "_x64-setup.exe" "VibeWbz_windows-x64-installer-nsis.exe"
-          elif [ "${RUNNER_OS}" = "macOS" ]; then
-            rename_asset_by_suffix "_universal.dmg" "VibeWbz_macos-universal.dmg"
+          if ! gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release create "${TAG}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --draft \
+              --title "知行Ai ${TAG}" \
+              --notes $'知行Ai desktop release.\n\nAssets built by GitHub Actions:\n- Windows x64 installer\n- One universal macOS DMG for Apple Silicon and Intel'
           fi
+          gh release upload "${TAG}" \
+            release-assets/VibeWbz_windows-x64-installer-nsis.exe \
+            release-assets/VibeWbz_macos-universal.dmg \
+            --repo "${GITHUB_REPOSITORY}" \
+            --clobber
+          gh release edit "${TAG}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --draft=false
