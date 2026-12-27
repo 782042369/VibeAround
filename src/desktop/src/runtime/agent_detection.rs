@@ -714,10 +714,7 @@ fn classify_source(path: &Path, realpath: Option<&str>) -> String {
 }
 
 fn is_app_bundle_path(path: &str) -> bool {
-    if cfg!(target_os = "macos") {
-        return path.contains(".app/Contents/");
-    }
-    path.contains(".app\\Contents\\")
+    path.contains(".app/Contents/") || path.contains(".app\\Contents\\")
 }
 
 fn package_for_source(spec: &AgentCommandSpec, source: &str) -> Option<String> {

@@ -117,6 +117,15 @@ pub fn silent_command<S: AsRef<std::ffi::OsStr>>(program: S) -> tokio::process::
     cmd
 }
 
+/// Create a `std::process::Command` that inherits the current environment
+/// while suppressing console window creation on Windows (`CREATE_NO_WINDOW`).
+#[cfg(windows)]
+fn silent_std_command<S: AsRef<std::ffi::OsStr>>(program: S) -> std::process::Command {
+    let mut cmd = std::process::Command::new(program);
+    hide_windows_console_std(&mut cmd);
+    cmd
+}
+
 /// Suppress flashing a console window when spawning a console child process
 /// from a Windows GUI subsystem executable (`windows_subsystem = "windows"`).
 #[cfg(windows)]
@@ -127,6 +136,12 @@ pub fn hide_windows_console(cmd: &mut tokio::process::Command) {
 /// No-op on non-Windows platforms.
 #[cfg(not(windows))]
 pub fn hide_windows_console(_: &mut tokio::process::Command) {}
+
+/// Suppress flashing a console window for `std::process::Command` on Windows.
+#[cfg(windows)]
+fn hide_windows_console_std(cmd: &mut std::process::Command) {
+    cmd.creation_flags(CREATE_NO_WINDOW);
+}
 
 /// Directory where npm-based ACP agent packages are installed.
 /// Shared with channel plugins at `~/.vibewbz/plugins/` so common
