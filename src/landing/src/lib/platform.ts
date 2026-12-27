@@ -19,14 +19,14 @@ export interface DetectedPlatform {
 }
 
 export const RELEASE_INFO = {
-  version: "0.7.20",
-  releasedAt: "2026-12-26",
-  macDmgUrl: "/downloads/ZhixingAi_0.7.20_macos-universal.dmg",
-  macDmgFileName: "ZhixingAi_0.7.20_macos-universal.dmg",
-  macDmgSizeLabel: "18.5 MB",
-  winExeUrl: "/downloads/ZhixingAi_0.7.20_windows-x64-setup.exe",
-  winExeFileName: "ZhixingAi_0.7.20_windows-x64-setup.exe",
-  winExeSizeLabel: "6.2 MB",
+  version: "0.7.21",
+  releasedAt: "2026-12-27",
+  macDmgUrl: "/downloads/ZhixingAi_0.7.21_macos-universal.dmg",
+  macDmgFileName: "ZhixingAi_0.7.21_macos-universal.dmg",
+  macDmgSizeLabel: "16.0 MB",
+  winExeUrl: "/downloads/ZhixingAi_0.7.21_windows-x64-setup.exe",
+  winExeFileName: "ZhixingAi_0.7.21_windows-x64-setup.exe",
+  winExeSizeLabel: "5.6 MB",
   relayPortalUrl: "https://ai.939593.xyz",
 } as const;
 
