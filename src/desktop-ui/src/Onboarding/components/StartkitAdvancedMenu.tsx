@@ -2,7 +2,7 @@ import {
   Globe,
   SlidersHorizontal,
 } from "lucide-react";
-import { useI18n } from "@va/i18n";
+import { useI18n } from "@/lib/i18n";
 
 import { Button } from "@/components/ui/button";
 import {

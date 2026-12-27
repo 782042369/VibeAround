@@ -1,5 +1,5 @@
 import { Bot } from "lucide-react";
-import { useI18n } from "@va/i18n";
+import { useI18n } from "@/lib/i18n";
 import { useMemo } from "react";
 
 import { BrandIcon } from "@/components/brand-icon";

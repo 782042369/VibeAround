@@ -537,7 +537,7 @@ async fn read_installed_desktop_version(desktop_path: Option<&str>) -> (Option<S
         let _ = desktop_path;
         let output = tokio::time::timeout(
             Duration::from_secs(5),
-            common::process::env::silent_command("powershell.exe")
+            crate::runtime::env::silent_command("powershell.exe")
                 .args([
                     "-NoProfile",
                     "-WindowStyle",
@@ -818,7 +818,7 @@ fn is_dir_writable(dir: &Path) -> bool {
 async fn install_windows_msix_silently(msix_path: &Path) -> Result<()> {
     let escaped = msix_path.to_string_lossy().replace('\'', "''");
     let script = format!("Add-AppxPackage -Path '{escaped}' -ForceUpdateFromAnyVersion");
-    let output = common::process::env::silent_command("powershell.exe")
+    let output = crate::runtime::env::silent_command("powershell.exe")
         .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
         .output()
         .await
@@ -856,7 +856,7 @@ async fn detect_codex_cli() -> (bool, Option<String>, Option<String>) {
 
     let version = tokio::time::timeout(
         Duration::from_secs(4),
-        common::process::env::silent_command(&bin_path)
+        crate::runtime::env::silent_command(&bin_path)
             .arg("--version")
             .output(),
     )
@@ -874,7 +874,7 @@ async fn which_program(program: &str) -> Option<String> {
     let cmd = if cfg!(windows) { "where" } else { "which" };
     let output = tokio::time::timeout(
         Duration::from_secs(3),
-        common::process::env::silent_command(cmd)
+        crate::runtime::env::silent_command(cmd)
             .arg(program)
             .output(),
     )
@@ -1313,7 +1313,7 @@ pub async fn codex_uninstall_desktop() -> Result<String, String> {
 
     #[cfg(windows)]
     {
-        let output = common::process::env::silent_command("powershell.exe")
+        let output = crate::runtime::env::silent_command("powershell.exe")
             .args([
                 "-NoProfile",
                 "-WindowStyle",
@@ -1794,7 +1794,7 @@ async fn spawn_codex_desktop_process(
                 arg_list
             )
         };
-        let status = common::process::env::silent_command("powershell.exe")
+        let status = crate::runtime::env::silent_command("powershell.exe")
             .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script])
             .status()
             .await
@@ -1877,7 +1877,7 @@ pub async fn codex_stop_desktop() -> Result<String, String> {
     {
         let images = windows_codex_image_names(desktop_path.as_deref());
         for image in &images {
-            let _ = common::process::env::silent_command("taskkill")
+            let _ = crate::runtime::env::silent_command("taskkill")
                 .args(["/IM", image, "/T"])
                 .status()
                 .await;
@@ -1885,7 +1885,7 @@ pub async fn codex_stop_desktop() -> Result<String, String> {
         tokio::time::sleep(Duration::from_millis(900)).await;
         if is_codex_desktop_running(desktop_path.as_deref()) {
             for image in &images {
-                let _ = common::process::env::silent_command("taskkill")
+                let _ = crate::runtime::env::silent_command("taskkill")
                     .args(["/F", "/IM", image, "/T"])
                     .status()
                     .await;

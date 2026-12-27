@@ -35,7 +35,7 @@ pub struct DesktopAppEntry {
 
 pub async fn scan_desktop_apps() -> DesktopAppDetectionFile {
     let mut apps = BTreeMap::new();
-    for agent in common::resources::AGENTS.iter() {
+    for agent in crate::runtime::resources::AGENTS.iter() {
         if !agent.direct_only || !agent.supports_current_platform() {
             continue;
         }
@@ -370,7 +370,7 @@ async fn windows_start_app_id(app_name: &str) -> Option<String> {
 async fn command_stdout_line(command: &str, args: &[&str]) -> Option<String> {
     let output = tokio::time::timeout(
         Duration::from_secs(6),
-        common::process::env::silent_command(command)
+        crate::runtime::env::silent_command(command)
             .args(args)
             .output(),
     )

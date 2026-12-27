@@ -101,16 +101,7 @@ def check_code(errors: list[str]):
 # Baseline of pre-existing #[allow(dead_code)] occurrences (path -> max count).
 # New #[allow(dead_code)], @ts-ignore, or eslint-disable entries fail CI.
 DEAD_CODE_ALLOWLIST = {
-    "src/core/src/agent/mcp.rs": 1,
-    "src/core/src/agent/mod.rs": 1,
-    "src/core/src/agent/skills.rs": 1,
-    "src/core/src/tunnels/mod.rs": 1,
-    "src/core/src/workspace/manager.rs": 1,
-    "src/desktop/src/onboarding/agent_integrations.rs": 2,
-    "src/desktop/src/profiles/launcher.rs": 2,
     "src/desktop/src/startkit/mod.rs": 2,
-    "src/server/src/web_server/api_bridge/passthrough.rs": 1,
-    "src/server/src/web_server/mod.rs": 1,
 }
 
 

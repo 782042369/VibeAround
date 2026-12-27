@@ -17,8 +17,8 @@ done
 echo "==> [1/5] cargo test --workspace"
 cargo test --manifest-path src/Cargo.toml --workspace
 
-echo "==> [2/5] bun test (wire contract + desktop-ui qa)"
-bun test src/shared/client-ts/qa/ src/desktop-ui/qa/
+echo "==> [2/5] bun test (desktop-ui IPC contract)"
+bun test src/desktop-ui/qa/
 
 echo "==> [3/5] desktop-ui build"
 bun run --cwd src/desktop-ui build

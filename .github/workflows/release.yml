@@ -55,9 +55,7 @@ jobs:
           echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
 
       - name: Build desktop-ui
-        run: |
-          node src/scripts/link-sdk.mjs --mode=release
-          bun run --cwd src/desktop-ui build
+        run: bun run --cwd src/desktop-ui build
 
       - name: Upload frontend dist
         uses: actions/upload-artifact@v4

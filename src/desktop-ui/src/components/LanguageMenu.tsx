@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Languages } from "lucide-react";
-import { LOCALE_LABELS, LOCALES, useI18n, type Locale } from "@va/i18n";
+import { LOCALE_LABELS, LOCALES, useI18n, type Locale } from "@/lib/i18n";
 import { invoke } from "@tauri-apps/api/core";
 
 import { Button } from "@/components/ui/button";

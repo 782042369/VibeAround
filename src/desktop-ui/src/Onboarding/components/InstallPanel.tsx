@@ -5,7 +5,7 @@ import {
   Loader2,
   TerminalSquare,
 } from "lucide-react";
-import { useI18n } from "@va/i18n";
+import { useI18n } from "@/lib/i18n";
 import { useMemo, useState } from "react";
 
 import { cn } from "@/lib/utils";

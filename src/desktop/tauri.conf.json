@@ -4,9 +4,9 @@
   "version": "0.7.20",
   "identifier": "com.vibewbz.app",
   "build": {
-    "beforeDevCommand": "node ../scripts/link-sdk.mjs --mode=local && bun run --cwd ../desktop-ui dev",
+    "beforeDevCommand": "bun run --cwd ../desktop-ui dev",
     "devUrl": "http://localhost:5181",
-    "beforeBuildCommand": "node ../scripts/link-sdk.mjs --mode=release && bun run --cwd ../desktop-ui build",
+    "beforeBuildCommand": "bun run --cwd ../desktop-ui build",
     "frontendDist": "../desktop-ui/dist"
   },
   "app": {

@@ -10,8 +10,6 @@ on:
     paths:
       - "src/Cargo.toml"
       - "src/Cargo.lock"
-      - "src/core/**"
-      - "src/server/**"
       - "src/desktop/Cargo.toml"
 
 permissions:

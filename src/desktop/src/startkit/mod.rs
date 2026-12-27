@@ -723,7 +723,7 @@ async fn execute_agent_cli_item(
 
     let result = if choices.toolchain_mode == "managed" {
         let install_dir = startkit_managed_dependencies_dir();
-        common::agent::auto_install_npm_package_in_dir_with_progress_and_cancel(
+        crate::runtime::npm_install::auto_install_npm_package_in_dir_with_progress_and_cancel(
             &package,
             &install_dir,
             log_progress,
@@ -731,7 +731,7 @@ async fn execute_agent_cli_item(
         )
         .await
     } else {
-        common::agent::auto_install_npm_global_package_with_progress_and_cancel(
+        crate::runtime::npm_install::auto_install_npm_global_package_with_progress_and_cancel(
             &package,
             log_progress,
             is_cancelled,
@@ -794,7 +794,7 @@ async fn run_managed_npm_package_item<R: Runtime>(
         None,
     );
 
-    common::agent::auto_install_npm_package_in_dir_with_progress_and_cancel(
+    crate::runtime::npm_install::auto_install_npm_package_in_dir_with_progress_and_cancel(
         package,
         &install_dir,
         |line| {
@@ -929,7 +929,7 @@ fn scan_managed_npm_package_item(item: &StartkitItem) -> StartkitItemReport {
         .program
         .as_deref()
         .map(str::to_string)
-        .unwrap_or_else(|| common::agent::npm_package_bin_name(package));
+        .unwrap_or_else(|| crate::runtime::npm_install::npm_package_bin_name(package));
     let Ok(install_dir) = managed_item_dependency_dir(item) else {
         return StartkitItemReport {
             status: StartkitItemStatus::Blocked,
@@ -938,8 +938,8 @@ fn scan_managed_npm_package_item(item: &StartkitItem) -> StartkitItemReport {
         };
     };
 
-    if common::agent::npm_package_installed_in_dir(package, &bin_name, &install_dir) {
-        let bin_path = common::process::env::resolve_npm_bin_in_dir(&install_dir, &bin_name)
+    if crate::runtime::npm_install::npm_package_installed_in_dir(package, &bin_name, &install_dir) {
+        let bin_path = crate::runtime::env::resolve_npm_bin_in_dir(&install_dir, &bin_name)
             .ok()
             .map(|path| path.to_string_lossy().to_string());
         return StartkitItemReport {
@@ -1179,7 +1179,7 @@ async fn run_script(
     }
 
     let mut command = if platform == "windows" {
-        let mut cmd = common::process::env::silent_command("powershell.exe");
+        let mut cmd = crate::runtime::env::silent_command("powershell.exe");
         cmd.args([
             "-NoProfile",
             "-WindowStyle",
@@ -1198,7 +1198,7 @@ async fn run_script(
 
     command.args(&script.args);
     command.env_clear();
-    command.envs(common::process::env::enriched_env().clone());
+    command.envs(crate::runtime::env::enriched_env().clone());
     apply_startkit_env(&mut command, manifest, paths, item, choices)?;
     command.stdout(std::process::Stdio::piped());
     command.stderr(std::process::Stdio::piped());

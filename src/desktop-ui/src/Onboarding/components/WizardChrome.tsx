@@ -3,7 +3,7 @@ import {
   CheckCircle2,
   Wrench,
 } from "lucide-react";
-import { useI18n } from "@va/i18n";
+import { useI18n } from "@/lib/i18n";
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";

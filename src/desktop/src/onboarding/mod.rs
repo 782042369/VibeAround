@@ -2,8 +2,6 @@
 //! The desktop UI owns completion state in localStorage; these commands only
 //! query install state and run setup tasks.
 
-mod agent_integrations;
-
 use std::collections::HashMap;
 use std::process::{Output, Stdio};
 use std::sync::atomic::Ordering;
@@ -59,7 +57,7 @@ pub fn get_settings() -> Result<Value, String> {
 
 #[tauri::command]
 pub fn list_agents() -> Vec<AgentSummary> {
-    common::resources::AGENTS
+    crate::runtime::resources::AGENTS
         .iter()
         .filter(|a| a.supports_current_platform())
         .map(|a| AgentSummary {
@@ -74,7 +72,7 @@ pub fn list_agents() -> Vec<AgentSummary> {
         .collect()
 }
 
-fn download_url_for_current_platform(agent: &common::resources::AgentDef) -> Option<String> {
+fn download_url_for_current_platform(agent: &crate::runtime::resources::AgentDef) -> Option<String> {
     if cfg!(target_os = "windows") {
         if cfg!(target_arch = "aarch64") {
             return agent
@@ -126,7 +124,7 @@ async fn agent_cli_reports(
             reports.push(report.clone());
             continue;
         }
-        if let Some(agent) = common::resources::agent_by_id(agent_id) {
+        if let Some(agent) = crate::runtime::resources::agent_by_id(agent_id) {
             reports.push(agent_install_report(agent.clone()).await);
         }
     }
@@ -154,7 +152,7 @@ pub async fn check_agent_updates(
     Ok(reports)
 }
 
-async fn agent_install_report(agent: common::resources::AgentDef) -> StartkitItemReport {
+async fn agent_install_report(agent: crate::runtime::resources::AgentDef) -> StartkitItemReport {
     let agent_id = agent.id.clone();
     let report_id = format!("agents.{}.cli", agent.id);
 
@@ -214,7 +212,7 @@ async fn agent_update_report(
     agent_id: String,
     choices: StartkitChoices,
 ) -> Option<StartkitItemReport> {
-    let agent = common::resources::agent_by_id(&agent_id)?;
+    let agent = crate::runtime::resources::agent_by_id(&agent_id)?;
     let candidate = if let Some(candidate) =
         agent_detection::configured_candidate_with_version(&agent_id).await
     {

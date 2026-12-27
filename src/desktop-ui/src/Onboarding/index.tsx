@@ -7,7 +7,7 @@ import {
   Loader2,
   RefreshCw,
 } from "lucide-react";
-import { useI18n } from "@va/i18n";
+import { useI18n } from "@/lib/i18n";
 
 import { LanguageMenu } from "@/components/LanguageMenu";
 import { cn } from "@/lib/utils";
@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import {
   rescanDesktopAppEntries,
   type DesktopAppDetectionFile,
-} from "../Launch/api";
+} from "@/lib/launcherApi";
 import {
   OnboardingFooter,
   type FooterAction,

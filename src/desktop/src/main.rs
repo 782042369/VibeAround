@@ -1,7 +1,6 @@
 // Prevents additional console window on Windows in release
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod agent_detection;
 mod bundled_skills;
 mod codex_cdp_i18n;
 mod codex_extras;
@@ -10,8 +9,11 @@ mod codex_tools;
 mod desktop_detection;
 mod onboarding;
 mod relay;
+mod runtime;
 mod startkit;
 mod tray;
+
+pub(crate) use runtime::agent_detection;
 
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -75,7 +77,7 @@ fn set_ui_locale<R: Runtime>(app: AppHandle<R>, locale: String) -> Result<(), St
 }
 
 fn main() {
-    common::logging::init();
+    runtime::logging::init();
 
     let onboarding_needed = false;
 
@@ -220,17 +222,5 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("error while building VibeWbz")
-        .run(|_app, event| {
-            // On app exit — whether via Cmd-Q, dock quit, window close, or
-            // tray Quit — synchronously SIGKILL every registered child
-            // process. This is the last line of defense against orphaned
-            // plugin/agent processes; the graceful stop paths in
-            // RunningDaemon::stop also run but may be skipped entirely on
-            // abrupt exit (e.g. signal-driven shutdown before the async
-            // runtime has been able to drain its tasks).
-            if let tauri::RunEvent::Exit = event {
-                common::process::registry::ChildRegistry::global().kill_all();
-                common::previews::shutdown_kill_all_ports();
-            }
-        });
+        .run(|_app, _event| {});
 }

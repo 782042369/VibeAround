@@ -1,9 +1,0 @@
-{
-  "system_commands": [
-    { "name": "status", "description": "Show current desktop launch target and profile" },
-    { "name": "workspace", "args": "[path]", "description": "Select the CLI launch workspace" },
-    { "name": "agent", "args": "--list", "description": "List Claude and Codex launch targets" },
-    { "name": "profile", "args": "<profile>", "description": "Switch gateway profile" },
-    { "name": "help", "description": "Show this list" }
-  ]
-}

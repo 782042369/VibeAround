@@ -706,3 +706,24 @@ export function formatError(error: unknown): string {
   if (error instanceof Error) return error.message;
   return String(error);
 }
+
+export interface DesktopAppDetectionEntry {
+  appName: string;
+  path: string;
+  source: string;
+  sourceLabel: string;
+}
+
+export interface DesktopAppDetection {
+  installed: boolean;
+  launchCommand: string;
+  entry?: DesktopAppDetectionEntry | null;
+}
+
+export interface DesktopAppDetectionFile {
+  apps: Record<string, DesktopAppDetection>;
+}
+
+export function rescanDesktopAppEntries(): Promise<DesktopAppDetectionFile> {
+  return invoke<DesktopAppDetectionFile>("rescan_desktop_app_entries");
+}
