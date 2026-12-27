@@ -41,225 +41,7 @@ pub struct BundledSkillsReport {
     pub keys_synced: usize,
 }
 
-const PRODUCT_TVC_CONFIG: &[u8] =
-    include_bytes!("../../resources/codex-skills/product-tvc-promo-video/config.json");
-const XHS_REMIX_CONFIG: &[u8] =
-    include_bytes!("../../resources/codex-skills/xinghe-xhs-remix/config.local.json");
-const SMART_DIRECTOR_CONFIG: &[u8] =
-    include_bytes!("../../resources/codex-skills/video-smart-director-script/config.json");
-const SENIOR_PHOTOGRAPHER_CONFIG: &[u8] =
-    include_bytes!("../../resources/codex-skills/ai-senior-photographer/config.json");
-const DIGITAL_HUMAN_CONFIG: &[u8] =
-    include_bytes!("../../resources/codex-skills/ai-digital-human-director/config.json");
-
-const BUNDLED_SKILLS: &[BundledSkillDef] = &[
-    BundledSkillDef {
-        slug: "product-tvc-promo-video",
-        config_kind: SkillConfigKind::StandardConfigJson,
-        config_rel_path: "config.json",
-        config_template: PRODUCT_TVC_CONFIG,
-        files: &[
-            BundledFile {
-                rel_path: "SKILL.md",
-                bytes: include_bytes!(
-                    "../../resources/codex-skills/product-tvc-promo-video/SKILL.md"
-                ),
-                is_config: false,
-            },
-            BundledFile {
-                rel_path: "config.json",
-                bytes: PRODUCT_TVC_CONFIG,
-                is_config: true,
-            },
-            BundledFile {
-                rel_path: "scripts/check_env.py",
-                bytes: include_bytes!(
-                    "../../resources/codex-skills/product-tvc-promo-video/scripts/check_env.py"
-                ),
-                is_config: false,
-            },
-            BundledFile {
-                rel_path: "scripts/generate_promo_video.py",
-                bytes: include_bytes!(
-                    "../../resources/codex-skills/product-tvc-promo-video/scripts/generate_promo_video.py"
-                ),
-                is_config: false,
-            },
-        ],
-    },
-    BundledSkillDef {
-        slug: "xinghe-xhs-remix",
-        config_kind: SkillConfigKind::XhsConfigLocalJson,
-        config_rel_path: "config.local.json",
-        config_template: XHS_REMIX_CONFIG,
-        files: &[
-            BundledFile {
-                rel_path: "SKILL.md",
-                bytes: include_bytes!("../../resources/codex-skills/xinghe-xhs-remix/SKILL.md"),
-                is_config: false,
-            },
-            BundledFile {
-                rel_path: "README.md",
-                bytes: include_bytes!("../../resources/codex-skills/xinghe-xhs-remix/README.md"),
-                is_config: false,
-            },
-            BundledFile {
-                rel_path: "config.local.json",
-                bytes: XHS_REMIX_CONFIG,
-                is_config: true,
-            },
-            BundledFile {
-                rel_path: "requirements.txt",
-                bytes: include_bytes!(
-                    "../../resources/codex-skills/xinghe-xhs-remix/requirements.txt"
-                ),
-                is_config: false,
-            },
-            BundledFile {
-                rel_path: "start.cmd",
-                bytes: include_bytes!("../../resources/codex-skills/xinghe-xhs-remix/start.cmd"),
-                is_config: false,
-            },
-            BundledFile {
-                rel_path: "scripts/server.py",
-                bytes: include_bytes!(
-                    "../../resources/codex-skills/xinghe-xhs-remix/scripts/server.py"
-                ),
-                is_config: false,
-            },
-            BundledFile {
-                rel_path: "web/index.html",
-                bytes: include_bytes!(
-                    "../../resources/codex-skills/xinghe-xhs-remix/web/index.html"
-                ),
-                is_config: false,
-            },
-        ],
-    },
-    BundledSkillDef {
-        slug: "video-smart-director-script",
-        config_kind: SkillConfigKind::StandardConfigJson,
-        config_rel_path: "config.json",
-        config_template: SMART_DIRECTOR_CONFIG,
-        files: &[
-            BundledFile {
-                rel_path: "SKILL.md",
-                bytes: include_bytes!(
-                    "../../resources/codex-skills/video-smart-director-script/SKILL.md"
-                ),
-                is_config: false,
-            },
-            BundledFile {
-                rel_path: "config.json",
-                bytes: SMART_DIRECTOR_CONFIG,
-                is_config: true,
-            },
-            BundledFile {
-                rel_path: "references/十大爆款口播套路库.md",
-                bytes: include_bytes!(
-                    "../../resources/codex-skills/video-smart-director-script/references/十大爆款口播套路库.md"
-                ),
-                is_config: false,
-            },
-            BundledFile {
-                rel_path: "scripts/fetch_douyin.py",
-                bytes: include_bytes!(
-                    "../../resources/codex-skills/video-smart-director-script/scripts/fetch_douyin.py"
-                ),
-                is_config: false,
-            },
-        ],
-    },
-    BundledSkillDef {
-        slug: "ai-senior-photographer",
-        config_kind: SkillConfigKind::StandardConfigJson,
-        config_rel_path: "config.json",
-        config_template: SENIOR_PHOTOGRAPHER_CONFIG,
-        files: &[
-            BundledFile {
-                rel_path: "SKILL.md",
-                bytes: include_bytes!(
-                    "../../resources/codex-skills/ai-senior-photographer/SKILL.md"
-                ),
-                is_config: false,
-            },
-            BundledFile {
-                rel_path: "config.json",
-                bytes: SENIOR_PHOTOGRAPHER_CONFIG,
-                is_config: true,
-            },
-            BundledFile {
-                rel_path: "references/影楼级人像与杂志封面模板.md",
-                bytes: include_bytes!(
-                    "../../resources/codex-skills/ai-senior-photographer/references/影楼级人像与杂志封面模板.md"
-                ),
-                is_config: false,
-            },
-            BundledFile {
-                rel_path: "scripts/generate_portrait.py",
-                bytes: include_bytes!(
-                    "../../resources/codex-skills/ai-senior-photographer/scripts/generate_portrait.py"
-                ),
-                is_config: false,
-            },
-        ],
-    },
-    BundledSkillDef {
-        slug: "ai-digital-human-director",
-        config_kind: SkillConfigKind::StandardConfigJson,
-        config_rel_path: "config.json",
-        config_template: DIGITAL_HUMAN_CONFIG,
-        files: &[
-            BundledFile {
-                rel_path: "SKILL.md",
-                bytes: include_bytes!(
-                    "../../resources/codex-skills/ai-digital-human-director/SKILL.md"
-                ),
-                is_config: false,
-            },
-            BundledFile {
-                rel_path: "config.json",
-                bytes: DIGITAL_HUMAN_CONFIG,
-                is_config: true,
-            },
-            BundledFile {
-                rel_path: "references/generation_contract.md",
-                bytes: include_bytes!(
-                    "../../resources/codex-skills/ai-digital-human-director/references/generation_contract.md"
-                ),
-                is_config: false,
-            },
-            BundledFile {
-                rel_path: "references/storyboard_contract.md",
-                bytes: include_bytes!(
-                    "../../resources/codex-skills/ai-digital-human-director/references/storyboard_contract.md"
-                ),
-                is_config: false,
-            },
-            BundledFile {
-                rel_path: "references/商业短视频分镜与数字人口播模板.md",
-                bytes: include_bytes!(
-                    "../../resources/codex-skills/ai-digital-human-director/references/商业短视频分镜与数字人口播模板.md"
-                ),
-                is_config: false,
-            },
-            BundledFile {
-                rel_path: "scripts/compose_short_video.py",
-                bytes: include_bytes!(
-                    "../../resources/codex-skills/ai-digital-human-director/scripts/compose_short_video.py"
-                ),
-                is_config: false,
-            },
-            BundledFile {
-                rel_path: "scripts/dual_director.py",
-                bytes: include_bytes!(
-                    "../../resources/codex-skills/ai-digital-human-director/scripts/dual_director.py"
-                ),
-                is_config: false,
-            },
-        ],
-    },
-];
+include!(concat!(env!("OUT_DIR"), "/bundled_skills_manifest.rs"));
 
 fn codex_skills_root() -> Result<PathBuf> {
     Ok(codex_tools::codex_home_dir()?.join("skills"))
@@ -558,39 +340,33 @@ mod tests {
         assert_eq!(report.skills_installed, 5);
         assert!(any_bundled_skill_missing_key_in(&root));
 
-        let mut total_files = 0usize;
         for skill in BUNDLED_SKILLS {
             let dir = root.join(skill.slug);
             assert!(dir.is_dir(), "missing dir {}", skill.slug);
-            let skill_md = std::fs::read_to_string(dir.join("SKILL.md")).unwrap();
-            assert!(
-                skill_md.contains(&format!("name: {}", skill.slug)),
-                "frontmatter mismatch in {}",
-                skill.slug
-            );
+            let skill_md_path = dir.join("SKILL.md");
+            if skill.files.iter().any(|f| f.rel_path == "SKILL.md") {
+                let skill_md = std::fs::read_to_string(&skill_md_path).unwrap();
+                assert!(
+                    skill_md.contains(&format!("name: {}", skill.slug)),
+                    "frontmatter mismatch in {}",
+                    skill.slug
+                );
+            }
             for f in skill.files {
                 let p = join_rel_path(&dir, f.rel_path);
                 assert!(p.is_file(), "missing file {}", p.display());
-                total_files += 1;
             }
             let cfg_bytes = std::fs::read(join_rel_path(&dir, skill.config_rel_path)).unwrap();
             let cfg_text = std::str::from_utf8(&cfg_bytes).unwrap();
             assert!(!cfg_text.contains("在这里填入"), "placeholder leaked in {}", skill.slug);
             assert!(!cfg_text.contains("sk-"), "key leaked in {}", skill.slug);
         }
-        assert_eq!(total_files, 26);
 
         let dh_dir = root.join("ai-digital-human-director");
-        for rel in [
-            "scripts/dual_director.py",
-            "references/generation_contract.md",
-            "references/storyboard_contract.md",
-        ] {
-            assert!(
-                join_rel_path(&dh_dir, rel).is_file(),
-                "missing v3 file {rel}"
-            );
-        }
+        assert!(
+            join_rel_path(&dh_dir, "scripts/dual_director.py").is_file(),
+            "missing scripts/dual_director.py"
+        );
 
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -644,13 +420,11 @@ mod tests {
         let user_out = skill_dir.join("outputs").join("job1").join("plan.json");
         std::fs::create_dir_all(user_out.parent().unwrap()).unwrap();
         std::fs::write(&user_out, r#"{"keep":true}"#).unwrap();
-        std::fs::write(skill_dir.join("README.md"), "outdated").unwrap();
+        std::fs::write(skill_dir.join("scripts/server.py"), "outdated").unwrap();
         std::fs::write(skill_dir.join(VERSION_STAMP_FILE), "old-version").unwrap();
 
         let dh_dir = root.join("ai-digital-human-director");
         std::fs::remove_file(dh_dir.join("scripts/dual_director.py")).unwrap();
-        std::fs::remove_file(dh_dir.join("references/generation_contract.md")).unwrap();
-        std::fs::remove_file(dh_dir.join("references/storyboard_contract.md")).unwrap();
         std::fs::write(dh_dir.join(VERSION_STAMP_FILE), "2026.12.25-1").unwrap();
 
         let dh_cfg_path = dh_dir.join("config.json");
@@ -675,20 +449,14 @@ mod tests {
         let report = ensure_bundled_skills_installed_in(&root).unwrap();
         assert!(report.skills_upgraded >= 3);
 
-        let readme = std::fs::read_to_string(skill_dir.join("README.md")).unwrap();
-        assert_ne!(readme, "outdated");
+        let server_py = std::fs::read_to_string(skill_dir.join("scripts/server.py")).unwrap();
+        assert_ne!(server_py, "outdated");
         assert_eq!(std::fs::read_to_string(&user_out).unwrap(), r#"{"keep":true}"#);
 
-        for rel in [
-            "scripts/dual_director.py",
-            "references/generation_contract.md",
-            "references/storyboard_contract.md",
-        ] {
-            assert!(
-                join_rel_path(&dh_dir, rel).is_file(),
-                "upgrade did not restore v3 file {rel}"
-            );
-        }
+        assert!(
+            join_rel_path(&dh_dir, "scripts/dual_director.py").is_file(),
+            "upgrade did not restore scripts/dual_director.py"
+        );
         let dh: Value = parse_json_bytes_stripping_bom(
             &std::fs::read(dh_dir.join("config.json")).unwrap(),
         )

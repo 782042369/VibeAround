@@ -127,6 +127,7 @@ mod tests {
                     model: Some("upstream-model".to_string()),
                     reasoning_effort: None,
                     capabilities: None,
+                    ..Default::default()
                 },
             )]
             .into_iter()

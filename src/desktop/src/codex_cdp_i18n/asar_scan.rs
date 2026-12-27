@@ -585,6 +585,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "scans live local /Applications/ChatGPT.app; run with --ignored"]
     fn live_codex_webview_asar_scan_if_installed() {
         let app = Path::new("/Applications/ChatGPT.app");
         let archive = app.join("Contents/Resources/webview.asar");

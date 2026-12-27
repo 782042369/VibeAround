@@ -398,3 +398,259 @@ pub struct AgentRuntime {
     pub multi_agent_turns: Vec<common::workspace::threads::MultiAgentTurn>,
     pub subagents: Vec<common::workspace::threads::ThreadAgent>,
 }
+
+#[cfg(test)]
+mod wire_contract_tests {
+    use std::path::PathBuf;
+    use std::process::Command;
+
+    use common::tunnels::TunnelStatus;
+    use common::workspace::threads::{
+        MultiAgentTurn, MultiAgentTurnId, MultiAgentTurnMode, ThreadAgent, ThreadAgentId,
+        ThreadAgentStatus,
+    };
+    use serde_json::json;
+
+    use super::*;
+
+    fn build_wire_contract_fixture() -> serde_json::Value {
+        let sample_agent = ThreadAgent {
+            id: ThreadAgentId::from("00000000-0000-0000-0000-000000000001"),
+            turn_id: MultiAgentTurnId::from("mat_1"),
+            name: "Reviewer".to_string(),
+            agent_id: "codex".to_string(),
+            profile_id: Some("default".to_string()),
+            session_id: Some("sess_1".to_string()),
+            status: ThreadAgentStatus::Completed,
+            branch: "eval/branch".to_string(),
+            worktree: "/tmp/wt".to_string(),
+            task: Some("Audit".to_string()),
+            last_error: None,
+            report: Some(json!({ "status": "completed" })),
+            created_at: "2026-12-26T00:00:00Z".to_string(),
+            updated_at: "2026-12-26T00:00:01Z".to_string(),
+        };
+        let sample_turn = MultiAgentTurn {
+            id: MultiAgentTurnId::from("mat_1"),
+            mode: MultiAgentTurnMode::Parallel,
+            status: ThreadAgentStatus::Completed,
+            agent_ids: vec![sample_agent.id.clone()],
+            created_at: "2026-12-26T00:00:00Z".to_string(),
+            updated_at: "2026-12-26T00:00:01Z".to_string(),
+        };
+        let agents_list = AgentInfo::for_ids(&["claude".to_string(), "codex".to_string()]);
+        let agent_ids: Vec<&'static str> = common::resources::agent_ids();
+
+        let chat_events = vec![
+            ChatEvent::Config {
+                channel_id: "web:1".to_string(),
+                agents: agents_list.clone(),
+                default_agent: "codex".to_string(),
+            },
+            ChatEvent::AgentReady {
+                agent: "Codex CLI".to_string(),
+                version: "1.0.0".to_string(),
+            },
+            ChatEvent::SessionReady {
+                session_id: "sess_1".to_string(),
+            },
+            ChatEvent::SessionMode {
+                session_mode: json!({ "source": "config_option" }),
+            },
+            ChatEvent::CommandMenu {
+                system_commands: json!([]),
+                agent_commands: json!([]),
+            },
+            ChatEvent::PermissionRequest {
+                request_id: "pr_1".to_string(),
+                request: json!({ "kind": "edit" }),
+            },
+            ChatEvent::MultiAgentTurn {
+                turn: sample_turn.clone(),
+                agents: vec![sample_agent.clone()],
+            },
+            ChatEvent::SubagentStatus {
+                agent: sample_agent.clone(),
+            },
+            ChatEvent::SubagentAcpNotification {
+                agent: sample_agent.clone(),
+                payload: json!({ "update": {} }),
+            },
+            ChatEvent::PromptDone {
+                message_id: Some("msg_1".to_string()),
+            },
+            ChatEvent::TurnStatus { active: true },
+            ChatEvent::SystemText {
+                text: "ok".to_string(),
+            },
+            ChatEvent::AcpNotification {
+                payload: json!({ "update": {} }),
+            },
+            ChatEvent::Error {
+                error: "boom".to_string(),
+            },
+        ];
+
+        json!({
+            "constants": {
+                "va_prefix": "/va",
+                "preview_share_ttl_secs": common::previews::SHARE_TTL_SECS,
+                "agent_ids": agent_ids,
+            },
+            "agents_config": AgentsConfig {
+                agents: agents_list,
+                default_agent: "codex".to_string(),
+            },
+            "profile_launch_options": vec![ProfileLaunchOption {
+                id: "prof_1".to_string(),
+                label: "Default".to_string(),
+                provider: "custom".to_string(),
+                launch_targets: vec![ProfileLaunchTarget {
+                    id: "codex".to_string(),
+                    label: "Codex CLI".to_string(),
+                    api_type: "openai-responses".to_string(),
+                    bridge_target_api_type: None,
+                }],
+            }],
+            "channels": vec![
+                ChannelRuntime { kind: "telegram".to_string(), version: Some("0.1.0".to_string()), status: "not_started", reason: None },
+                ChannelRuntime { kind: "feishu".to_string(), version: None, status: "spawning", reason: None },
+                ChannelRuntime { kind: "slack".to_string(), version: Some("0.2.0".to_string()), status: "running", reason: None },
+                ChannelRuntime { kind: "discord".to_string(), version: None, status: "crashed", reason: Some("oom".to_string()) },
+                ChannelRuntime { kind: "wecom".to_string(), version: None, status: "stopped", reason: Some("exit".to_string()) },
+            ],
+            "tunnels": vec![
+                TunnelRuntime { provider: "none", url: None, status: TunnelStatus::Running, uptime_secs: 1 },
+                TunnelRuntime { provider: "none", url: None, status: TunnelStatus::Stopped { reason: "idle".to_string() }, uptime_secs: 2 },
+                TunnelRuntime { provider: "none", url: Some("https://example.test".to_string()), status: TunnelStatus::Failed { error: "timeout".to_string() }, uptime_secs: 3 },
+            ],
+            "sessions": vec![
+                SessionListItem {
+                    session_id: "s1".to_string(),
+                    tool: PtyTool::Codex,
+                    status: PtyRunState::Running { tool: PtyTool::Codex },
+                    created_at: 1,
+                    project_path: Some("/tmp".to_string()),
+                    profile_id: None,
+                    profile_label: None,
+                    launch_target: None,
+                    tmux_session: None,
+                },
+                SessionListItem {
+                    session_id: "s2".to_string(),
+                    tool: PtyTool::Generic,
+                    status: PtyRunState::Exited { tool: PtyTool::Generic, exit_code: 0 },
+                    created_at: 2,
+                    project_path: None,
+                    profile_id: Some("p1".to_string()),
+                    profile_label: Some("P1".to_string()),
+                    launch_target: Some("claude".to_string()),
+                    tmux_session: Some("va".to_string()),
+                },
+            ],
+            "create_session": CreateSessionResponse {
+                session_id: "s1".to_string(),
+                tool: PtyTool::Claude,
+                created_at: 1,
+                project_path: None,
+                profile_id: None,
+                profile_label: None,
+                launch_target: None,
+            },
+            "launch_sessions": vec![LaunchSessionInfo {
+                agent_id: "codex".to_string(),
+                session_id: "ls1".to_string(),
+                title: "Session".to_string(),
+                workspace: "/tmp".to_string(),
+                updated_at: 1,
+                short_id: "ls1".to_string(),
+                archived: false,
+                active: true,
+            }],
+            "tmux_sessions": TmuxSessionsResponse {
+                available: true,
+                sessions: vec!["va".to_string()],
+            },
+            "workspaces": WorkspacesResponse {
+                workspaces: vec![WorkspaceItem {
+                    path: "/tmp".to_string(),
+                    is_default: true,
+                    is_builtin: true,
+                }],
+                default_workspace: "/tmp".to_string(),
+            },
+            "chat_upload": ChatUploadResponse {
+                id: "u1".to_string(),
+                name: "file.txt".to_string(),
+                mime_type: "text/plain".to_string(),
+                size: 4,
+                uri: "file:///tmp/file.txt".to_string(),
+            },
+            "previews": PreviewsResponse {
+                previews: vec![PreviewSnapshot {
+                    slug: "demo".to_string(),
+                    id: PathBuf::from("p1"),
+                    workspace: PathBuf::from("/tmp"),
+                    title: "Demo".to_string(),
+                    kind: "server",
+                    port: Some(3000),
+                    share_key: Some("k".to_string()),
+                    share_expires_at_ms: Some(123456),
+                    created_at_ms: 123000,
+                }],
+                tunnel_url: None,
+            },
+            "agent_runtimes": vec![AgentRuntime {
+                route_key: "web:1".to_string(),
+                channel_kind: "web".to_string(),
+                chat_id: "1".to_string(),
+                attached_routes: vec![AgentAttachedRoute {
+                    route_key: "web:1".to_string(),
+                    channel_kind: "web".to_string(),
+                    chat_id: "1".to_string(),
+                }],
+                cli_kind: Some("codex".to_string()),
+                profile: Some("default".to_string()),
+                profile_label: Some("Default".to_string()),
+                session_id: Some("sess_1".to_string()),
+                workspace: Some("/tmp".to_string()),
+                busy: false,
+                failed: None,
+                started_at: 100,
+                agent_name: Some("Codex CLI".to_string()),
+                agent_title: Some("Codex".to_string()),
+                agent_version: Some("1.0.0".to_string()),
+                multi_agent_turns: vec![sample_turn],
+                subagents: vec![sample_agent],
+            }],
+            "chat_events": chat_events,
+        })
+    }
+
+    #[test]
+    fn wire_contract_matches_ts_schemas() {
+        let fixture = build_wire_contract_fixture();
+        let temp_path = std::env::temp_dir().join(format!(
+            "vibewbz-wire-contract-{}-{}.json",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::write(&temp_path, serde_json::to_vec(&fixture).unwrap()).unwrap();
+
+        let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let verifier = repo_root.join("shared/client-ts/qa/verifyWireContract.ts");
+        let output = Command::new("bun")
+            .arg(&verifier)
+            .arg(&temp_path)
+            .output()
+            .expect("failed to execute bun for wire contract check");
+        let _ = std::fs::remove_file(&temp_path);
+
+        assert!(
+            output.status.success(),
+            "wire contract mismatch:\nstdout:\n{}\nstderr:\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}

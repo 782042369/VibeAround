@@ -427,7 +427,7 @@ mod tests {
         )
         .unwrap_err();
 
-        assert!(error.contains("VibeWbz Gateway model 'text-only-model'"));
+        assert!(error.contains("VibeWbzGateway model 'text-only-model'"));
         assert!(error.contains("image input"));
     }
 
@@ -450,7 +450,7 @@ mod tests {
         )
         .unwrap_err();
 
-        assert!(error.contains("VibeWbz Gateway model 'text-only-model'"));
+        assert!(error.contains("VibeWbzGateway model 'text-only-model'"));
         assert!(!error.contains("Compatible models for image input on this endpoint"));
     }
 
@@ -557,7 +557,7 @@ mod tests {
             panic!("expected placeholder text");
         };
         assert!(text.contains("Image attachment omitted"));
-        assert!(text.contains("VibeWbz Gateway text-only-model"));
+        assert!(text.contains("VibeWbzGateway text-only-model"));
         assert!(text.contains("Do not infer image contents"));
     }
 
